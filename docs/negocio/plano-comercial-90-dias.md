@@ -6,6 +6,8 @@
 Público: saúde e beleza no geral — esteticista, manicure, terapeuta, massoterapeuta, studio de pilates/yoga
 (decisão da fundadora). Dentista e médico com convênio ficam fora por enquanto (ver o comparativo, seção 3).
 Concorrentes e argumentos: `comparativo-concorrentes.md`.
+Como encaixar isso em 8 a 10 horas por semana (decisões, agenda, metas ajustadas, contador, LGPD):
+`plano-da-fundadora.md`. Planilha de contatos: `planilha-contatos.csv`.
 
 Painel para acompanhar: **Foxy Admin → Métricas** (cadastros, ativação em 7 dias, conversão, churn) e o resumo
 "Crescimento" no Painel.
