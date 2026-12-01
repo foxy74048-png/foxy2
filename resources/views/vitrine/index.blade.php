@@ -9,6 +9,17 @@
         ['name' => 'Crescimento', 'price' => '59,90', 'who' => 'Para quem divide o espaço', 'items' => ['Até 2 pessoas na equipe, já no preço', 'Tudo sem limite: serviços, fichas, formulários', 'WhatsApp: 1.000 mensagens/mês']],
         ['name' => 'Equipe', 'price' => '139,90', 'who' => 'Clínica e studio com equipe', 'items' => ['Até 5 pessoas na equipe, já no preço', 'Turmas e aulas com vagas (pilates, yoga)', 'WhatsApp: 3.000 mensagens/mês']],
     ];
+    // Depoimentos REAIS, com autorização da profissional (nunca inventar). Vazio = a seção não aparece.
+    // Formato: ['texto' => '...', 'nome' => 'Ana Souza', 'quem' => 'Esteticista em Campinas']
+    $testimonials = [];
+    $faq = [
+        ['q' => 'Dá para receber o sinal ou o pagamento por Pix pelo sistema?', 'a' => 'O dinheiro vai direto para a sua conta, pelo seu Pix ou maquininha, sem passar por nós e sem taxa da Foxy. O Foxy Studio registra o pagamento, mostra quem está devendo e lembra a cliente com uma mensagem gentil.'],
+        ['q' => 'Já uso outro sistema ou uma planilha. Vou perder o que tenho?', 'a' => 'Não. A gente faz a mudança para você, sem custo: traz sua agenda, seus clientes e suas fichas. Você não digita nada de novo.'],
+        ['q' => 'Não sou boa com tecnologia. É difícil?', 'a' => 'Não é. Funciona no celular e no computador, sem instalar nada, e a raposa (nossa assistente) responde suas dúvidas na hora. Se preferir, montamos sua agenda junto com você numa chamada de 15 minutos.'],
+        ['q' => 'O lembrete sai do meu WhatsApp?', 'a' => 'Sim, você conecta o seu número e as confirmações e lembretes saem sozinhos, com o seu nome. Você escolhe o que quer ligar.'],
+        ['q' => 'Os dados e as fichas das minhas clientes ficam seguros?', 'a' => 'Cada conta é separada, só você e quem você liberar veem as fichas, temos backup diário e você baixa uma cópia de tudo quando quiser. A assistente de IA não lê anamnese, evolução, fotos nem CPF.'],
+        ['q' => 'Preciso de cartão para testar? E se eu quiser cancelar?', 'a' => 'Não precisa de cartão para começar: são 16 dias grátis para testar tudo, e você só assina se fizer sentido. Não tem fidelidade nem multa: cancela quando quiser.'],
+    ];
     $foxes = [
         ['id' => 'lud', 'name' => 'Lud', 'jeito' => 'Acolhedora e paciente', 'fala' => 'Vamos juntos: abra a Agenda, clique no atendimento e escolha "Remarcar".'],
         ['id' => 'chico', 'name' => 'Chico', 'jeito' => 'Objetivo e direto', 'fala' => 'Hoje: 6 atendimentos. Primeiro às 9h, com a Ana.'],
@@ -21,10 +32,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Foxy — tecnologia para quem cuida de gente</title>
-    <meta name="description" content="A Foxy cria sistemas para negócios de atendimento: o Foxy Studio (agenda, clientes, financeiro e WhatsApp), a Foxy AI (a raposa que ajuda no dia a dia) e, em breve, o Foxy Commerce.">
-    <meta property="og:title" content="Foxy — tecnologia para quem cuida de gente">
-    <meta property="og:description" content="Foxy Studio, Foxy AI e Foxy Commerce: tudo o que um negócio de atendimento precisa, num lugar só.">
+    <title>Foxy Studio — agenda online, lembrete no WhatsApp e anamnese pelo celular</title>
+    <meta name="description" content="Para estética, unhas, terapias e bem-estar: a cliente marca sozinha pelo seu link, recebe lembrete no WhatsApp e chega com a ficha assinada. 16 dias grátis, sem fidelidade.">
+    <meta property="og:title" content="Pare de perder cliente por falta — Foxy Studio">
+    <meta property="og:description" content="Agenda online, lembrete automático no WhatsApp, anamnese e termo assinados pelo celular e o financeiro do mês numa tela só. 16 dias grátis.">
     <meta property="og:image" content="{{ url('/core/brand/logo.png') }}">
     <link rel="icon" href="/favicon.ico">
     <style>
@@ -97,6 +108,25 @@
         .band p { color: rgba(255, 255, 255, 0.75); }
         @media (max-width: 760px) { .band { grid-template-columns: 1fr; padding: 32px; } }
 
+        .calc { display: grid; grid-template-columns: 1fr 1.2fr; gap: 28px; align-items: center; }
+        .calc-fields { display: grid; gap: 16px; }
+        .calc-fields label { display: grid; gap: 6px; font-weight: 600; font-size: 15px; }
+        .calc-fields input { font: inherit; font-size: 20px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; width: 100%; }
+        .calc-fields input:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+        .calc-result { background: var(--bg); border-radius: 16px; padding: 22px; }
+        .calc-big { font-size: clamp(34px, 5vw, 48px); font-weight: 800; color: #b42318; line-height: 1.1; margin: 4px 0; }
+        .calc-big small { font-size: 16px; font-weight: 500; color: var(--muted); }
+        @media (max-width: 760px) { .calc { grid-template-columns: 1fr; } }
+        ul.checks { list-style: none; padding: 0; margin: 4px 0 0; }
+        ul.checks li { padding: 8px 0 8px 30px; position: relative; border-bottom: 1px solid var(--line); color: var(--ink); }
+        ul.checks li:last-child { border-bottom: 0; }
+        .before ul.checks li::before { content: "✕"; position: absolute; left: 4px; color: #b42318; font-weight: 700; }
+        .after { border: 2px solid var(--primary); }
+        .after ul.checks li::before { content: "✓"; position: absolute; left: 4px; color: #15803d; font-weight: 700; }
+        .step { position: relative; }
+        .step-n { width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; font-weight: 800; }
+        .step img { width: 100%; height: 260px; object-fit: cover; object-position: top; border-radius: 12px; border: 1px solid var(--line); margin-top: auto; }
+
         footer { border-top: 1px solid var(--line); padding: 36px 0; color: var(--muted); font-size: 14px; }
         footer .wrap { display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; align-items: center; }
         footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
@@ -109,11 +139,11 @@
         <div class="wrap">
             <a class="brand" href="/"><img src="/core/brand/logo.png" alt="">FOXY</a>
             <nav class="links" aria-label="Seções">
+                <a href="#como-funciona">Como funciona</a>
                 <a href="#para-voce">Para você</a>
                 <a href="#precos">Preços</a>
-                <a href="#produtos">Produtos</a>
+                <a href="#duvidas">Dúvidas</a>
                 <a href="#raposa">A raposa</a>
-                <a href="#porque">Por que a Foxy</a>
                 <a href="#seguranca">Segurança</a>
             </nav>
             <div class="top-cta">
@@ -127,14 +157,14 @@
         <section class="hero">
             <div class="wrap">
                 <div>
-                    <div class="eyebrow">Foxy · tecnologia para negócios de atendimento</div>
-                    <h1>Você cuida de gente.<br>A Foxy cuida do resto.</h1>
-                    <p class="lead">Sistemas feitos para estética, saúde, terapias, beleza e bem-estar: agenda online, clientes, fichas, financeiro, WhatsApp automático e uma assistente de IA que entende o seu dia a dia.</p>
+                    <div class="eyebrow">Foxy Studio · para estética, beleza, terapias e bem-estar</div>
+                    <h1>Pare de perder cliente por falta e de responder “tem horário?” o dia inteiro.</h1>
+                    <p class="lead">A cliente marca sozinha pelo seu link, recebe o lembrete no WhatsApp na véspera e chega com a ficha preenchida e assinada. Você só atende.</p>
                     <div class="ctas">
-                        <a class="btn" href="{{ $studio }}/cadastro">Começar grátis no Foxy Studio</a>
-                        <a class="btn ghost" href="#produtos">Conhecer os produtos</a>
+                        <a class="btn" href="{{ $studio }}/cadastro">Testar 16 dias grátis</a>
+                        <a class="btn ghost" href="#conta">Quanto eu perco com faltas?</a>
                     </div>
-                    <p class="note">Teste grátis, sem compromisso. Você só assina se fizer sentido.</p>
+                    <p class="note">Sem fidelidade e sem multa. Já usa outro sistema? A gente traz seus dados para você. A Foxy cuida do resto.</p>
                 </div>
                 <div class="hero-art" aria-hidden="true">
                     <img class="logo" src="/core/brand/logo.png" alt="">
@@ -146,7 +176,96 @@
             </div>
         </section>
 
-        <section id="para-voce" class="alt">
+        <section id="conta" class="alt">
+            <div class="wrap">
+                <div class="head">
+                    <div class="eyebrow">Faça a conta</div>
+                    <h2>Quanto as faltas custam para você?</h2>
+                    <p class="muted">A maioria das faltas é esquecimento, não descaso. Coloque os seus números e veja.</p>
+                </div>
+                <div class="calc card">
+                    <div class="calc-fields">
+                        <label>Valor médio do seu atendimento (R$)
+                            <input type="number" id="calc-valor" min="0" step="5" value="120" inputmode="decimal">
+                        </label>
+                        <label>Faltas por semana
+                            <input type="number" id="calc-faltas" min="0" step="1" value="1" inputmode="numeric">
+                        </label>
+                    </div>
+                    <div class="calc-result" aria-live="polite">
+                        <div class="muted">Você deixa de receber cerca de</div>
+                        <div class="calc-big"><span id="calc-mes">R$ 480</span><small>/mês</small></div>
+                        <div class="muted"><span id="calc-ano">R$ 5.760</span> por ano.</div>
+                        <p style="margin:12px 0 0;">Se o lembrete no WhatsApp evitar <strong>só metade</strong> dessas faltas, você recupera <strong id="calc-metade">R$ 240</strong> por mês. O plano Profissional custa <strong>R$ 39,90</strong>.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="antes-depois">
+            <div class="wrap">
+                <div class="head">
+                    <div class="eyebrow">A sua semana</div>
+                    <h2>Antes e depois do Foxy Studio</h2>
+                </div>
+                <div class="grid2">
+                    <div class="card before">
+                        <h3>😩 Hoje</h3>
+                        <ul class="checks">
+                            <li>Responde “tem horário?” no WhatsApp entre um atendimento e outro, até no domingo</li>
+                            <li>A cliente esquece, falta, e o horário fica vazio</li>
+                            <li>Ficha de papel que molha, some e ninguém entende a letra</li>
+                            <li>Não sabe de cabeça quanto entrou no mês nem quem está devendo</li>
+                            <li>Cliente que não volta e você nem percebe</li>
+                        </ul>
+                    </div>
+                    <div class="card after">
+                        <h3>😌 Com o Foxy Studio</h3>
+                        <ul class="checks">
+                            <li>A cliente vê os horários livres no seu link e marca sozinha, a qualquer hora</li>
+                            <li>Confirmação e lembrete saem sozinhos no WhatsApp na véspera</li>
+                            <li>Anamnese e termo respondidos e assinados pelo celular, antes de ela chegar</li>
+                            <li>Quanto entrou no dia e no mês, e quem ainda está devendo, numa tela só</li>
+                            <li>Terminou o atendimento, já marca o retorno em um clique</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="como-funciona" class="alt">
+            <div class="wrap">
+                <div class="head">
+                    <div class="eyebrow">Como funciona</div>
+                    <h2>Em 3 passos, sem instalar nada</h2>
+                </div>
+                <div class="grid3">
+                    <article class="card step">
+                        <span class="step-n">1</span>
+                        <h3>Você coloca o link na bio</h3>
+                        <p class="muted">Seu site profissional com o botão de agendar, no Instagram e no WhatsApp.</p>
+                        <img src="{{ $studio }}/landing-meusite-shot.webp" alt="Página de agendamento de uma profissional" loading="lazy">
+                    </article>
+                    <article class="card step">
+                        <span class="step-n">2</span>
+                        <h3>A cliente marca e preenche</h3>
+                        <p class="muted">Escolhe o horário, responde a ficha e assina o termo pelo celular.</p>
+                        <img src="{{ $studio }}/landing-contrato-shot.webp" alt="Termo assinado pelo celular da cliente" loading="lazy">
+                    </article>
+                    <article class="card step">
+                        <span class="step-n">3</span>
+                        <h3>Você atende com tudo pronto</h3>
+                        <p class="muted">O lembrete já foi, a ficha está aberta no atendimento e o pagamento fica registrado.</p>
+                        <img src="{{ $studio }}/landing-agenda-shot.webp" alt="Agenda do Foxy Studio" loading="lazy">
+                    </article>
+                </div>
+                <div style="margin-top:28px; text-align:center;">
+                    <a class="btn" href="{{ $studio }}/cadastro">Testar 16 dias grátis</a>
+                </div>
+            </div>
+        </section>
+
+        <section id="para-voce">
             <div class="wrap">
                 <div class="head">
                     <div class="eyebrow">Para você</div>
@@ -185,7 +304,26 @@
             </div>
         </section>
 
-        <section id="precos">
+        @if (count($testimonials))
+            <section id="depoimentos">
+                <div class="wrap">
+                    <div class="head">
+                        <div class="eyebrow">Quem já usa</div>
+                        <h2>O que dizem as profissionais</h2>
+                    </div>
+                    <div class="grid3">
+                        @foreach ($testimonials as $t)
+                            <figure class="card" style="margin:0;">
+                                <blockquote style="margin:0;">“{{ $t['texto'] }}”</blockquote>
+                                <figcaption class="muted" style="font-size:14px;"><strong>{{ $t['nome'] }}</strong> · {{ $t['quem'] }}</figcaption>
+                            </figure>
+                        @endforeach
+                    </div>
+                </div>
+            </section>
+        @endif
+
+        <section id="precos" class="alt">
             <div class="wrap">
                 <div class="head">
                     <div class="eyebrow">Preços</div>
@@ -229,57 +367,22 @@
             </div>
         </section>
 
-        <section id="produtos">
+        <section id="duvidas">
             <div class="wrap">
                 <div class="head">
-                    <div class="eyebrow">Produtos</div>
-                    <h2>Um ecossistema, cada produto no seu papel</h2>
-                    <p class="muted">Comece pelo que você precisa hoje. Os produtos da Foxy conversam entre si, com a mesma conta e o mesmo cuidado com os seus dados.</p>
+                    <div class="eyebrow">Dúvidas</div>
+                    <h2>Perguntas que todo mundo faz antes de começar</h2>
                 </div>
-                <div class="grid3">
-                    <article class="card">
-                        <div class="product-icon">📅</div>
-                        <span class="tag">Disponível</span>
-                        <h3>Foxy Studio</h3>
-                        <p class="muted">A gestão completa de quem atende com hora marcada.</p>
-                        <ul>
-                            <li>Agenda online com confirmação e lembrete no WhatsApp</li>
-                            <li>Ficha do cliente, anamnese e contrato com assinatura</li>
-                            <li>Financeiro, cobranças, orçamentos e estoque</li>
-                            <li>Equipe com permissões e site profissional</li>
-                        </ul>
-                        <div class="actions">
-                            <a class="btn" href="{{ $studio }}/cadastro">Testar grátis</a>
-                            <a class="btn ghost" href="{{ $studio }}/">Conhecer</a>
+                <div class="grid2">
+                    @foreach ($faq as $item)
+                        <div class="card">
+                            <h3 style="font-size:17px; margin:0;">{{ $item['q'] }}</h3>
+                            <p class="muted" style="margin:0;">{{ $item['a'] }}</p>
                         </div>
-                    </article>
-                    <article class="card">
-                        <div class="product-icon">🦊</div>
-                        <span class="tag">Dentro do Foxy Studio</span>
-                        <h3>Foxy AI</h3>
-                        <p class="muted">A raposa: uma assistente que entende o sistema e os seus números.</p>
-                        <ul>
-                            <li>Tira dúvidas de uso e explica erros na hora</li>
-                            <li>"Quem me deve?", "Quem eu atendo hoje?", "Como foi meu mês?"</li>
-                            <li>Escreve lembretes e mensagens para você revisar e enviar</li>
-                            <li>Só lê e sugere: quem decide e envia é você</li>
-                        </ul>
-                        <div class="actions">
-                            <a class="btn ghost" href="#raposa">Conhecer as raposas</a>
-                        </div>
-                    </article>
-                    <article class="card">
-                        <div class="product-icon">🛍️</div>
-                        <span class="tag soon">Em breve</span>
-                        <h3>Foxy Commerce</h3>
-                        <p class="muted">Para vender produtos e pacotes, no balcão e online.</p>
-                        <ul>
-                            <li>Catálogo, pedidos e estoque num lugar só</li>
-                            <li>Ligado aos seus clientes e ao financeiro</li>
-                            <li>Com a raposa ajudando a vender melhor</li>
-                        </ul>
-                        <div class="actions"><span class="muted" style="font-size:14px;">Estamos construindo. Quem já usa o Foxy Studio fica sabendo primeiro.</span></div>
-                    </article>
+                    @endforeach
+                </div>
+                <div style="margin-top:28px;">
+                    <a class="btn" href="{{ $studio }}/cadastro">Testar 16 dias grátis</a>
                 </div>
             </div>
         </section>
@@ -335,6 +438,50 @@
             </div>
         </section>
 
+        <section id="produtos">
+            <div class="wrap">
+                <div class="head">
+                    <div class="eyebrow">Produtos</div>
+                    <h2>Um ecossistema, cada produto no seu papel</h2>
+                    <p class="muted">Comece pelo que você precisa hoje. Os produtos da Foxy conversam entre si, com a mesma conta e o mesmo cuidado com os seus dados.</p>
+                </div>
+                <div class="grid2">
+                    <article class="card">
+                        <div class="product-icon">📅</div>
+                        <span class="tag">Disponível</span>
+                        <h3>Foxy Studio</h3>
+                        <p class="muted">A gestão completa de quem atende com hora marcada.</p>
+                        <ul>
+                            <li>Agenda online com confirmação e lembrete no WhatsApp</li>
+                            <li>Ficha do cliente, anamnese e contrato com assinatura</li>
+                            <li>Financeiro, cobranças, orçamentos e estoque</li>
+                            <li>Equipe com permissões e site profissional</li>
+                        </ul>
+                        <div class="actions">
+                            <a class="btn" href="{{ $studio }}/cadastro">Testar grátis</a>
+                            <a class="btn ghost" href="{{ $studio }}/">Conhecer</a>
+                        </div>
+                    </article>
+                    <article class="card">
+                        <div class="product-icon">🦊</div>
+                        <span class="tag">Dentro do Foxy Studio</span>
+                        <h3>Foxy AI</h3>
+                        <p class="muted">A raposa: uma assistente que entende o sistema e os seus números.</p>
+                        <ul>
+                            <li>Tira dúvidas de uso e explica erros na hora</li>
+                            <li>"Quem me deve?", "Quem eu atendo hoje?", "Como foi meu mês?"</li>
+                            <li>Escreve lembretes e mensagens para você revisar e enviar</li>
+                            <li>Só lê e sugere: quem decide e envia é você</li>
+                        </ul>
+                        <div class="actions">
+                            <a class="btn ghost" href="#raposa">Conhecer as raposas</a>
+                        </div>
+                    </article>
+                </div>
+                <p class="muted" style="margin-top:14px; font-size:14px;">Estamos construindo o <strong>Foxy Commerce</strong>, para vender produtos e pacotes. Quem já usa o Foxy Studio fica sabendo primeiro.</p>
+            </div>
+        </section>
+
         <section>
             <div class="wrap">
                 <div class="band">
@@ -362,5 +509,22 @@
             </nav>
         </div>
     </footer>
+    <script>
+        (function () {
+            var valor = document.getElementById('calc-valor'), faltas = document.getElementById('calc-faltas');
+            if (!valor || !faltas) return;
+            var brl = function (n) { return 'R$ ' + Math.round(n).toLocaleString('pt-BR'); };
+            var conta = function () {
+                var v = Math.max(0, parseFloat(valor.value) || 0), f = Math.max(0, parseFloat(faltas.value) || 0);
+                var mes = v * f * 4;
+                document.getElementById('calc-mes').textContent = brl(mes);
+                document.getElementById('calc-ano').textContent = brl(mes * 12);
+                document.getElementById('calc-metade').textContent = brl(mes / 2);
+            };
+            valor.addEventListener('input', conta);
+            faltas.addEventListener('input', conta);
+            conta();
+        })();
+    </script>
 </body>
 </html>

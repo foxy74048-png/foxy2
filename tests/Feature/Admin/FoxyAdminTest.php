@@ -64,6 +64,16 @@ class FoxyAdminTest extends TestCase
             ->assertSee('href="#precos"', false)
             ->assertDontSee('Parceira Fundadora');
 
+        // Venda pela dor: topo, a conta das faltas, antes/depois, 3 passos e dúvidas.
+        $this->get('http://foxy.net.br/')->assertOk()
+            ->assertSee('Pare de perder cliente por falta')
+            ->assertSee('Quanto as faltas custam para você?')->assertSee('id="calc-valor"', false)
+            ->assertSee('Antes e depois do Foxy Studio')
+            ->assertSee('Em 3 passos, sem instalar nada')->assertSee('https://studio.foxy.net.br/landing-agenda-shot.webp', false)
+            ->assertSee('Perguntas que todo mundo faz antes de começar')->assertSee('Não precisa de cartão para começar')
+            ->assertDontSee('Em breve')
+            ->assertDontSee('O que dizem as profissionais'); // sem depoimento real, a seção não aparece
+
         config(['foxy.products.founder_code' => 'FUNDADORA']);
         $this->get('http://foxy.net.br/')->assertOk()
             ->assertSee('Parceira Fundadora')
@@ -72,7 +82,7 @@ class FoxyAdminTest extends TestCase
 
     public function test_home_depends_on_the_address(): void
     {
-        $this->get('http://foxy.net.br/')->assertOk()->assertSee('A Foxy cuida do resto')->assertSee('Foxy Studio')->assertSee('https://studio.foxy.net.br/cadastro');
+        $this->get('http://foxy.net.br/')->assertOk()->assertSee('Pare de perder cliente por falta')->assertSee('Foxy Studio')->assertSee('https://studio.foxy.net.br/cadastro');
         $this->get('http://www.foxy.net.br/')->assertOk()->assertSee('Foxy Commerce');
         $this->get('http://admin.foxy.net.br/')->assertRedirect(route('admin.dashboard'));
         $this->get('http://ecommerce.foxy.net.br/')->assertRedirect('https://foxy.net.br/#produtos');

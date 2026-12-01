@@ -17,8 +17,13 @@
 - Só a página inicial (`/`) é a vitrine, servida pela foxy2. Qualquer outro caminho do endereço antigo continua
   indo para o Studio (301 → `studio.foxy.net.br`), menos `/webhooks/*` e links assinados (`?signature=`), que o
   Studio continua atendendo no endereço antigo (o Stripe não segue redirecionamento; a assinatura inclui o host).
-- Conteúdo: a proposta da marca, os produtos (Studio, AI, Commerce "em breve"), as raposas, por que a Foxy,
-  segurança/LGPD e chamadas para começar grátis no Studio. Sem depoimentos inventados.
+- Conteúdo (2026-12-01, página de venda do Studio, começando pela dor): topo "Pare de perder cliente por falta…",
+  **Faça a conta** (valor do atendimento × faltas por semana × 4 = perda por mês, comparada ao plano Profissional;
+  script no fim da view), **Antes e depois**, **Como funciona em 3 passos** (prints `landing-*-shot.webp` servidos
+  pelo Studio — refazer lá se a tela mudar), Para você, Preços, **Dúvidas** (lista `$faq` no topo da view: Pix,
+  mudança, dificuldade, WhatsApp, segurança, cartão/cancelamento), raposas, por que a Foxy, segurança/LGPD e
+  produtos (Studio e AI; Commerce só numa linha). **Depoimentos:** lista `$testimonials` no topo da view, vazia até
+  haver depoimento real autorizado — vazia, a seção não aparece. Nunca inventar.
 - **Para você** (estética, unhas e beleza, terapias/pilates/yoga) e **Preços** (2026-11-26, plano comercial de 90 dias):
   os planos do Studio com preço à vista (lista no topo da view — o Core não lê o banco do Studio: mudou o preço em
   Planos do Studio, mudar ali), 16 dias grátis, sem fidelidade, equipe incluída até o limite, e a "mudança grátis"
