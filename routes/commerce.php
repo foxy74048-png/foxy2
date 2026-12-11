@@ -6,6 +6,7 @@ use App\Commerce\Http\CategoryController;
 use App\Commerce\Http\FiscalSettingsController;
 use App\Commerce\Http\FulfillmentController;
 use App\Commerce\Http\ListingImportController;
+use App\Commerce\Http\QuestionController;
 use App\Commerce\Http\ChannelController;
 use App\Commerce\Http\ConsignmentController;
 use App\Commerce\Http\CustomerController;
@@ -246,6 +247,9 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
             Route::post('/anuncios/para-ligar/{import}/ligar', [ListingImportController::class, 'link'])->name('listings.imports.link');
             Route::post('/anuncios/para-ligar/{import}/criar-produto', [ListingImportController::class, 'create'])->middleware('commerce.can:commerce.catalog.manage')->name('listings.imports.create');
             Route::post('/anuncios/para-ligar/{import}/ignorar', [ListingImportController::class, 'ignore'])->name('listings.imports.ignore');
+            Route::get('/perguntas', [QuestionController::class, 'index'])->name('questions');
+            Route::post('/perguntas/buscar', [QuestionController::class, 'refresh'])->middleware('throttle:6,1')->name('questions.refresh');
+            Route::post('/perguntas/{question}/responder', [QuestionController::class, 'answer'])->middleware('throttle:60,1')->name('questions.answer');
             Route::get('/anuncios', [ListingController::class, 'index'])->name('listings');
             Route::get('/anuncios/novo', [ListingController::class, 'create'])->name('listings.create');
             Route::post('/anuncios', [ListingController::class, 'store'])->name('listings.store');

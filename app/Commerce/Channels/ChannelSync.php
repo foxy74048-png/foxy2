@@ -236,8 +236,14 @@ class ChannelSync
 
         try {
             $this->as($connection->organization_id, 'canal', function () use ($connection, $item) {
-                if (str_contains($item->topic, 'order') || str_contains($item->topic, 'shipment')) {
-                    $this->importOrder(ChannelConnection::findOrFail($connection->id), $item->resource);
+                $fresh = ChannelConnection::findOrFail($connection->id);
+                if (str_contains($item->topic, 'question')) {
+                    $connector = Channels::connector($fresh->channel);
+                    if ($connector instanceof AnswersQuestions) {
+                        $this->storeQuestion($fresh, $connector->fetchQuestion($fresh, $item->resource));
+                    }
+                } elseif (str_contains($item->topic, 'order') || str_contains($item->topic, 'shipment')) {
+                    $this->importOrder($fresh, $item->resource);
                 }
             });
             $item->update(['processed_at' => now(), 'attempts' => $item->attempts + 1, 'last_error' => null]);
@@ -265,6 +271,7 @@ class ChannelSync
                 $this->importOrder($connection, $resource);
             }
             $this->importInvoices($connection);
+            rescue(fn () => $this->syncQuestions($connection), 0);
             rescue(fn () => $this->checkStock($connection), 0); // conferir saldo nunca atrapalha a busca de pedidos
             $connection->update(['last_synced_at' => now(), 'status' => 'active', 'last_error' => null]);
         } catch (ChannelError $e) {
@@ -344,6 +351,66 @@ class ChannelSync
         }
 
         return $found;
+    }
+
+    /** Guarda (ou atualiza) uma pergunta vinda do canal, ligada ao anúncio do Foxy quando houver. */
+    public function storeQuestion(ChannelConnection $connection, array $data): ChannelQuestion
+    {
+        $question = ChannelQuestion::firstOrNew(['connection_id' => $connection->id, 'external_id' => (string) $data['id']]);
+        $itemId = isset($data['item_id']) ? (string) $data['item_id'] : null;
+        $question->fill([
+            'external_item_id' => $itemId,
+            'listing_id' => $itemId ? Listing::where('connection_id', $connection->id)->where('external_id', $itemId)->value('id') : null,
+            'text' => mb_substr((string) ($data['text'] ?? ''), 0, 5000),
+            'asked_at' => $data['asked_at'] ?? $question->asked_at ?? now(),
+        ]);
+        $status = in_array($data['status'] ?? 'open', ['open', 'answered', 'closed'], true) ? $data['status'] : 'open';
+        // Resposta dada aqui e ainda não refletida lá não volta a "sem resposta".
+        if (! ($question->status === 'answered' && $status === 'open')) {
+            $question->status = $status;
+        }
+        if (filled($data['answer'] ?? null) && blank($question->answer)) {
+            $question->answer = (string) $data['answer'];
+            $question->answered_at ??= now();
+        }
+        $question->save();
+
+        return $question;
+    }
+
+    /** Traz as perguntas sem resposta (complementa os avisos que se perderam). */
+    public function syncQuestions(ChannelConnection $connection): int
+    {
+        $connector = Channels::connector($connection->channel);
+        if (! $connector instanceof AnswersQuestions) {
+            return 0;
+        }
+        $open = $connector->openQuestions($connection);
+        foreach ($open as $data) {
+            $this->storeQuestion($connection, $data);
+        }
+
+        return count($open);
+    }
+
+    /** Responde no canal; erro do canal fica na pergunta e volta como ChannelError. */
+    public function answer(ChannelQuestion $question, string $text, ?int $userId): void
+    {
+        $question->loadMissing('connection');
+        $connector = Channels::connector($question->connection->channel);
+        if (! $connector instanceof AnswersQuestions) {
+            throw new ChannelError('Este canal não recebe respostas pelo Foxy.');
+        }
+
+        try {
+            $connector->answerQuestion($question->connection, $question->external_id, $text);
+        } catch (ChannelError $e) {
+            $question->update(['error' => $e->getMessage()]);
+
+            throw $e;
+        }
+        $question->update(['answer' => $text, 'status' => 'answered', 'answered_at' => now(), 'answered_by' => $userId, 'error' => null]);
+        Audit::record('commerce.channel.question_answered', subject: $question);
     }
 
     /** Chama o canal; em erro, marca o anúncio e devolve false. */

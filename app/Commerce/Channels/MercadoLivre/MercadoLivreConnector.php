@@ -4,6 +4,7 @@ namespace App\Commerce\Channels\MercadoLivre;
 
 use App\Commerce\Catalog\ProductImage;
 use App\Commerce\Channels\AcceptsInvoices;
+use App\Commerce\Channels\AnswersQuestions;
 use App\Commerce\Orders\Order;
 use App\Commerce\Channels\ChannelConnection;
 use App\Commerce\Channels\ChannelConnector;
@@ -31,7 +32,7 @@ use Illuminate\Support\Str;
  * Envio (docs/09, seção 14): /shipments com "x-format-new"; prazo de despacho, endereço, logística e etiqueta
  * (/shipment_labels) — nomes de campos a conferir com a conta real (ver docs/10).
  */
-class MercadoLivreConnector implements AcceptsInvoices, ChannelConnector, ImportsListings, ProvidesShippingLabels
+class MercadoLivreConnector implements AcceptsInvoices, AnswersQuestions, ChannelConnector, ImportsListings, ProvidesShippingLabels
 {
     /** Tipo de logística do Mercado Envios → forma de envio do Foxy (Order::SHIPPING_METHODS). */
     private const LOGISTICS = [
@@ -181,7 +182,7 @@ class MercadoLivreConnector implements AcceptsInvoices, ChannelConnector, Import
     public function parseNotification(Request $request): ?array
     {
         $data = $request->json()->all();
-        if (! isset($data['topic'], $data['resource']) || ! in_array($data['topic'], ['orders_v2', 'orders', 'shipments'], true)) {
+        if (! isset($data['topic'], $data['resource']) || ! in_array($data['topic'], ['orders_v2', 'orders', 'shipments', 'questions'], true)) {
             return null;
         }
 
@@ -283,6 +284,38 @@ class MercadoLivreConnector implements AcceptsInvoices, ChannelConnector, Import
     }
 
     /** Nota emitida pelo lojista: XML no pacote do pedido (pedido sem pacote usa o próprio id). A confirmar com a conta real. */
+    public function fetchQuestion(ChannelConnection $connection, string $resource): array
+    {
+        $id = Str::afterLast(trim($resource, '/'), '/');
+
+        return $this->question($this->check($this->api($connection)->get("/questions/{$id}", ['api_version' => 4]))->json());
+    }
+
+    public function openQuestions(ChannelConnection $connection): array
+    {
+        $json = $this->check($this->api($connection)->get('/questions/search', [
+            'seller_id' => $connection->external_account_id, 'status' => 'UNANSWERED', 'api_version' => 4, 'limit' => 50, 'sort_fields' => 'date_created', 'sort_types' => 'DESC',
+        ]))->json();
+
+        return collect($json['questions'] ?? [])->map(fn (array $q) => $this->question($q))->all();
+    }
+
+    public function answerQuestion(ChannelConnection $connection, string $questionId, string $text): void
+    {
+        $this->check($this->api($connection)->post('/answers', ['question_id' => (int) $questionId, 'text' => $text]));
+    }
+
+    /** Pergunta do Mercado Livre → formato do AnswersQuestions (UNANSWERED aberta; ANSWERED respondida; o resto encerrada). */
+    private function question(array $q): array
+    {
+        $status = match ($q['status'] ?? '') {
+            'UNANSWERED' => 'open', 'ANSWERED' => 'answered', default => 'closed',
+        };
+
+        return ['id' => (string) $q['id'], 'item_id' => $q['item_id'] ?? null, 'text' => (string) ($q['text'] ?? ''), 'status' => $status,
+            'asked_at' => $q['date_created'] ?? null, 'answer' => $q['answer']['text'] ?? null];
+    }
+
     public function uploadInvoice(ChannelConnection $connection, Order $order, string $xml): void
     {
         $pack = $order->external_pack_id ?: $order->external_id;

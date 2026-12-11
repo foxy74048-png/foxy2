@@ -221,8 +221,8 @@ class MercadoLivreTest extends TestCase
         $this->fakeMl();
         $this->publish();
         $this->postJson($this->url('/webhooks/commerce/mercadolivre'), ['resource' => '/orders/2000001', 'user_id' => 123, 'topic' => 'orders_v2', 'application_id' => 1])->assertOk();
-        // Outros tópicos (ex.: perguntas) são ignorados.
-        $this->postJson($this->url('/webhooks/commerce/mercadolivre'), ['resource' => '/questions/1', 'user_id' => 123, 'topic' => 'questions'])->assertOk();
+        // Outros tópicos (ex.: mensagens) são ignorados; perguntas têm teste próprio.
+        $this->postJson($this->url('/webhooks/commerce/mercadolivre'), ['resource' => '/messages/1', 'user_id' => 123, 'topic' => 'messages'])->assertOk();
 
         $order = $this->inStore(fn () => Order::with('customer', 'items')->sole());
         $this->assertSame('2000001', $order->external_id);
@@ -340,5 +340,29 @@ class MercadoLivreTest extends TestCase
 
         $listing = new Listing(['external_id' => 'MLB1']);
         $this->assertSame(['11' => 3], $this->inStore(fn () => $connector->channelStock(ChannelConnection::sole(), $listing)));
+    }
+
+    public function test_perguntas_do_mercado_livre_ler_listar_e_responder(): void
+    {
+        $this->fakeMl([
+            self::API.'/questions/search*' => Http::response(['total' => 1, 'questions' => [
+                ['id' => 901, 'item_id' => 'MLB999', 'status' => 'UNANSWERED', 'text' => 'Serve em 1,80 m?', 'date_created' => '2026-12-10T09:00:00.000-04:00', 'answer' => null],
+            ]]),
+            self::API.'/questions/902*' => Http::response(['id' => 902, 'item_id' => 'MLB999', 'status' => 'ANSWERED', 'text' => 'Tem azul?', 'answer' => ['text' => 'Temos.', 'status' => 'ACTIVE']]),
+            self::API.'/answers' => Http::response(['id' => 901, 'status' => 'ANSWERED']),
+        ]);
+        $this->connect();
+        $connector = app(MercadoLivreConnector::class);
+        $connection = $this->inStore(fn () => ChannelConnection::sole());
+
+        $open = $this->inStore(fn () => $connector->openQuestions($connection));
+        $this->assertSame([['id' => '901', 'item_id' => 'MLB999', 'text' => 'Serve em 1,80 m?', 'status' => 'open', 'asked_at' => '2026-12-10T09:00:00.000-04:00', 'answer' => null]], $open);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/questions/search') && $r['seller_id'] === '123' && $r['status'] === 'UNANSWERED');
+
+        $answered = $this->inStore(fn () => $connector->fetchQuestion($connection, '/questions/902'));
+        $this->assertSame(['answered', 'Temos.'], [$answered['status'], $answered['answer']]);
+
+        $this->inStore(fn () => $connector->answerQuestion($connection, '901', 'Serve sim!'));
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/answers') && $r['question_id'] === 901 && $r['text'] === 'Serve sim!');
     }
 }

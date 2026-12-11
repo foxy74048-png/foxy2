@@ -8,7 +8,7 @@ use Illuminate\Support\Carbon;
 /**
  * Marketplace de mentira para os testes: guarda o que o Foxy mandou e devolve pedidos preparados.
  */
-class FakeConnector implements AcceptsInvoices, ChannelConnector, ImportsListings, ProvidesInvoices, ProvidesShippingLabels
+class FakeConnector implements AcceptsInvoices, AnswersQuestions, ChannelConnector, ImportsListings, ProvidesInvoices, ProvidesShippingLabels
 {
     /** @var array<int, array{order: string, xml: string}> notas recebidas do lojista */
     public array $uploadedInvoices = [];
@@ -26,6 +26,16 @@ class FakeConnector implements AcceptsInvoices, ChannelConnector, ImportsListing
 
     /** @var array<string, array> id do pedido no canal => nota */
     public array $invoices = [];
+
+    /** @var array<string, array> recurso => pergunta */
+    public array $questions = [];
+
+    public array $openQuestions = [];
+
+    /** @var array<int, array{id: string, text: string}> */
+    public array $answers = [];
+
+    public ?string $failAnswerWith = null;
 
     public array $published = [];
 
@@ -134,6 +144,24 @@ class FakeConnector implements AcceptsInvoices, ChannelConnector, ImportsListing
         $this->labelRequests[] = $shipmentIds;
 
         return ['content' => '%PDF-etiquetas '.implode(',', $shipmentIds), 'mime' => 'application/pdf', 'extension' => 'pdf'];
+    }
+
+    public function fetchQuestion(ChannelConnection $connection, string $resource): array
+    {
+        return $this->questions[$resource] ?? throw new ChannelError("Pergunta {$resource} não existe no canal.");
+    }
+
+    public function openQuestions(ChannelConnection $connection): array
+    {
+        return $this->openQuestions;
+    }
+
+    public function answerQuestion(ChannelConnection $connection, string $questionId, string $text): void
+    {
+        if ($this->failAnswerWith) {
+            throw new ChannelError($this->failAnswerWith);
+        }
+        $this->answers[] = ['id' => $questionId, 'text' => $text];
     }
 
     public function fetchInvoice(ChannelConnection $connection, string $externalOrderId): ?array

@@ -21,6 +21,7 @@
 @endif
 @if (\App\Commerce\Access::allows($currentMembership, 'commerce.channels.manage'))
     <x-core::nav-link href="{{ route('commerce.listings') }}" :active="request()->routeIs('commerce.listings*')" icon="sparkles">Anúncios</x-core::nav-link>
+    <x-core::nav-link href="{{ route('commerce.questions') }}" :active="request()->routeIs('commerce.questions*')" icon="send">Perguntas</x-core::nav-link>
     <x-core::nav-link href="{{ route('commerce.channels') }}" :active="request()->routeIs('commerce.channels*')" icon="home">Marketplaces</x-core::nav-link>
 @endif
 @if (\App\Commerce\Access::allows($currentMembership, 'commerce.stock.view'))

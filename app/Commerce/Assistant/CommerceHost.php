@@ -127,6 +127,7 @@ class CommerceHost
         - **Atributos que a categoria exige** (gênero, tabela de medidas...): no anúncio, um por linha, "CÓDIGO=valor" (ex.: GENDER=Feminino, SIZE_GRID_ID=123456). LISTING_TYPE=gold_pro publica como Premium (padrão: Clássico).
         - **Anúncio com erro:** a mensagem do canal aparece no anúncio. Corrija e clique "Tentar publicar de novo".
         - **"Precisa de atenção" na conta:** em geral é pedido com SKU que não existe no Foxy. Cadastre o SKU; o pedido entra na próxima conferência (a cada 10 minutos).
+        - **Perguntas dos compradores:** menu Perguntas. Mostra as perguntas sem resposta dos anúncios do Mercado Livre; escreva a resposta e ela vai direto para o comprador. Responder rápido ajuda a vender.
         - **Shopee:** Marketplaces › Conectar Shopee (quando a ligação estiver liberada). Funciona como o Mercado Livre: anúncio com até 2 características na grade (ex.: Cor e Tamanho), pelo menos 1 foto, peso no produto; estoque, preço, pausar, pedidos com envio e prazo, etiqueta e trazer anúncios.
         - Magalu e Shein: em breve.
 

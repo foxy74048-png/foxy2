@@ -6,6 +6,7 @@ use App\Commerce\Catalog\CatalogService;
 use App\Commerce\Catalog\Product;
 use App\Commerce\Catalog\Variant;
 use App\Commerce\Channels\ChannelConnection;
+use App\Commerce\Channels\ChannelQuestion;
 use App\Commerce\Channels\Channels;
 use App\Commerce\Channels\ChannelSync;
 use App\Commerce\Channels\ExternalListing;
@@ -309,5 +310,43 @@ class ChannelHubTest extends TestCase
         $this->assertCount(2, $this->market->published);
 
         $this->post($this->url('/app/anuncios'), ['product_id' => $product, 'title' => 'X', 'connection_ids' => [], 'variants' => [$this->v['CAM-P']->id]])->assertSessionHasErrors();
+    }
+
+    public function test_perguntas_do_canal_chegam_pelo_aviso_e_sao_respondidas_pelo_foxy(): void
+    {
+        $listing = $this->shirtListing();
+        $this->market->questions['/questions/55'] = ['id' => '55', 'item_id' => 'MLB1', 'text' => 'Tem no tamanho G?', 'status' => 'open', 'asked_at' => now()->subHours(13)->toIso8601String(), 'answer' => null];
+        $this->postJson($this->url('/webhooks/commerce/mercadolivre'), ['topic' => 'questions', 'resource' => '/questions/55', 'user_id' => 'vendedor-1'])->assertOk();
+
+        $question = $this->inStore(fn () => ChannelQuestion::sole());
+        $this->assertSame($listing->id, $question->listing_id);
+        $this->actingAs($this->owner)->get($this->url('/app/perguntas'))->assertOk()->assertSee('Tem no tamanho G?')->assertSee('há mais de 12 h');
+
+        $this->market->failAnswerWith = 'Mercado Livre: texto inválido';
+        $this->post($this->url("/app/perguntas/{$question->id}/responder"), ['answer' => 'Oi! Temos sim.'])->assertSessionHasErrors('answer');
+        $this->assertSame('open', $question->fresh()->status);
+
+        $this->market->failAnswerWith = null;
+        $this->post($this->url("/app/perguntas/{$question->id}/responder"), ['answer' => 'Oi! Temos sim.'])->assertSessionHas('status');
+        $this->assertSame([['id' => '55', 'text' => 'Oi! Temos sim.']], $this->market->answers);
+        $question = $question->fresh();
+        $this->assertSame('answered', $question->status);
+        $this->assertSame($this->owner->id, $question->answered_by);
+        $this->post($this->url("/app/perguntas/{$question->id}/responder"), ['answer' => 'De novo'])->assertSessionHasErrors('answer');
+
+        // A conferência traz as que se perderam e não reabre a que já foi respondida aqui.
+        $this->market->openQuestions = [
+            ['id' => '55', 'item_id' => 'MLB1', 'text' => 'Tem no tamanho G?', 'status' => 'open', 'asked_at' => null, 'answer' => null],
+            ['id' => '56', 'item_id' => 'MLB9', 'text' => 'Entrega em Campinas?', 'status' => 'open', 'asked_at' => null, 'answer' => null],
+        ];
+        $this->artisan('commerce:canais')->assertSuccessful();
+        $this->assertSame(['55' => 'answered', '56' => 'open'], $this->inStore(fn () => ChannelQuestion::orderBy('external_id')->pluck('status', 'external_id')->all()));
+        $this->get($this->url('/app/perguntas?situacao=answered'))->assertSee('Oi! Temos sim.');
+
+        // Outra loja não vê nem responde.
+        $other = User::factory()->create();
+        app(OpenStore::class)->open($other, 'Outra');
+        $this->actingAs($other)->get($this->url('/app/perguntas'))->assertOk()->assertDontSee('Entrega em Campinas?');
+        $this->post($this->url("/app/perguntas/{$question->id}/responder"), ['answer' => 'Invasão'])->assertNotFound();
     }
 }
