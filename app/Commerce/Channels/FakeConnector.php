@@ -8,8 +8,11 @@ use Illuminate\Support\Carbon;
 /**
  * Marketplace de mentira para os testes: guarda o que o Foxy mandou e devolve pedidos preparados.
  */
-class FakeConnector implements ChannelConnector, ProvidesInvoices
+class FakeConnector implements ChannelConnector, ProvidesInvoices, ProvidesShippingLabels
 {
+    /** @var array<int, string[]> envios pedidos em cada impressão de etiqueta */
+    public array $labelRequests = [];
+
     /** @var array<string, array> id do pedido no canal => nota */
     public array $invoices = [];
 
@@ -93,6 +96,13 @@ class FakeConnector implements ChannelConnector, ProvidesInvoices
     public function recentOrders(ChannelConnection $connection, Carbon $since): array
     {
         return $this->recent;
+    }
+
+    public function shippingLabels(ChannelConnection $connection, array $shipmentIds): array
+    {
+        $this->labelRequests[] = $shipmentIds;
+
+        return ['content' => '%PDF-etiquetas '.implode(',', $shipmentIds), 'mime' => 'application/pdf', 'extension' => 'pdf'];
     }
 
     public function fetchInvoice(ChannelConnection $connection, string $externalOrderId): ?array

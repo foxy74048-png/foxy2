@@ -221,6 +221,8 @@ class StorefrontController
             'customer' => array_filter(['name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'] ?? null, 'city' => $data['city'] ?? null]),
             'items' => $lines->map(fn ($l) => ['variant' => $l['variant'], 'quantity' => $l['quantity']])->all(),
             'shipping_cents' => $delivery['fee_cents'] ?? 0,
+            'shipping_method' => ['pickup' => 'retirada', 'local' => 'local', 'shipping' => 'correios'][$data['delivery'] ?? ''] ?? null,
+            'shipping_address' => ['name' => $data['name'], 'text' => $data['address'] ?? null, 'city' => $data['city'] ?? null, 'phone' => $data['phone']],
             'payment_method' => 'pix',
             'notes' => $notes ?: null,
         ]);

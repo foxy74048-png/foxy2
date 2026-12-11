@@ -12,6 +12,18 @@
         <div class="card"><div class="muted">Cliente</div><h2 style="margin:4px 0;font-size:1.1rem;">@if ($order->customer)<a href="{{ route('commerce.customers.show', $order->customer) }}">{{ $order->customer->name }}</a>@else — @endif</h2><div class="helper">{{ $order->customer?->phone }}</div></div>
     </div>
 
+    @if ($order->shipping_method || $order->addressLines() || $order->ship_by)
+        <div class="card" style="margin-top:16px;">
+            <strong>Envio:</strong> {{ $order->shippingLabel() ?? 'não informado' }}
+            @if ($order->ship_by) · sair até {{ $order->ship_by->format('d/m/Y H:i') }} @if ($order->isLate())<span class="badge danger">Atrasado</span>@endif @endif
+            @if ($order->addressLines())<div class="helper">{{ implode(' · ', $order->addressLines()) }}</div>@endif
+            @if ($order->isFull())<div class="helper">Full: o marketplace separa e envia do armazém dele; o estoque da loja não muda.</div>@endif
+            @if (in_array($order->status, ['paid', 'in_fulfillment'], true) && ! $order->isFull())
+                <div style="margin-top:8px;">@if ($order->checked_at)<span class="badge success">Conferido {{ $order->checked_at->format('d/m H:i') }}</span>@else<a class="button secondary" href="{{ route('commerce.fulfillment.check', $order) }}">Conferir com o leitor</a>@endif</div>
+            @endif
+        </div>
+    @endif
+
     {{-- Próximo passo, sempre à vista --}}
     @if ($order->status !== 'canceled' && $order->status !== 'completed')
         <div class="card" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
@@ -147,6 +159,10 @@
                     <div><label for="e-discount">Desconto (R$)</label><input id="e-discount" name="discount" inputmode="decimal" value="{{ old('discount', number_format($order->discount_cents / 100, 2, ',', '')) }}"></div>
                     <div><label for="e-shipping">Frete (R$)</label><input id="e-shipping" name="shipping" inputmode="decimal" value="{{ old('shipping', number_format($order->shipping_cents / 100, 2, ',', '')) }}"></div>
                 @endif
+                @unless ($order->isFull())
+                    <div><label for="e-ship">Como sai (expedição)</label><select id="e-ship" name="shipping_method"><option value="">—</option>@foreach (\App\Commerce\Orders\Order::SHIPPING_METHODS as $k => $l)@continue($k === 'full')<option value="{{ $k }}" @selected($order->shipping_method === $k)>{{ $l }}</option>@endforeach</select></div>
+                    <div style="grid-column:span 2;"><label for="e-address">Endereço de entrega</label><input id="e-address" name="address" maxlength="500" value="{{ old('address', $order->shipping_address['text'] ?? '') }}" placeholder="Rua, número, bairro, cidade/UF, CEP"></div>
+                @endunless
                 @if (in_array($order->status, ['shipped', 'completed'], true))
                     <div><label for="e-tracking">Código de rastreio</label><input id="e-tracking" name="tracking_code" maxlength="60" value="{{ old('tracking_code', $order->tracking_code) }}"></div>
                 @endif

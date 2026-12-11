@@ -99,6 +99,8 @@ class CommerceHost
         - **Editar observação, frete, desconto ou forma de pagamento:** abra o pedido › Editar dados do pedido.
         - **Confirmar pagamento:** abra o pedido › Confirmar pagamento.
         - **Andamento:** abra o pedido › Separando › Enviado (com código de rastreio) › Concluído.
+        - **Expedição (separar e enviar vários):** menu Expedição. Etapas Para separar › Separando › Prontos para despachar, filtro por forma de envio (coleta, agência, Flex, Correios, motoboy, retirada) e canal; prazo de despacho com aviso de atrasado. Marque os pedidos › "Separar e imprimir a lista" (cada peça uma vez, quantidade somada, kit aberto nas peças) › "Conferir" cada pedido passando o leitor de código de barras (ou o SKU) › "Etiquetas" (do marketplace num arquivo só; dos outros, etiqueta 10×15 do Foxy) › "Marcar como enviados" com o rastreio. Pedido do Full não passa pela expedição nem mexe no estoque da loja.
+        - **Forma de envio e endereço:** no novo pedido ou em Editar dados do pedido ("Como sai" e endereço para a etiqueta).
         - **Cancelar:** abra o pedido › Cancelar pedido (só dono e gerente). As peças voltam ao estoque.
         - Pedidos dos marketplaces entram sozinhos, já pagos, com a taxa do canal.
         - **Planilha:** Pedidos › Baixar planilha (abre no Excel, com os filtros da tela).

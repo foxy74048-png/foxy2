@@ -33,7 +33,10 @@ class OrderService
     /**
      * @param  array{channel: string, items: array<int, array{variant: Variant, quantity: int, unit_price_cents?: int}>,
      *     customer_id?: ?string, customer?: ?array, paid?: bool, payment_method?: ?string, discount_cents?: int,
-     *     shipping_cents?: int, fee_cents?: int, notes?: ?string, external_id?: ?string, placed_at?: Carbon}  $data
+     *     shipping_cents?: int, fee_cents?: int, notes?: ?string, external_id?: ?string, placed_at?: Carbon,
+     *     shipping_method?: ?string, ship_by?: ?Carbon, shipping_address?: ?array, external_shipment_id?: ?string}  $data
+     *
+     * Pedido com envio "full" (o marketplace manda do armazém dele) não mexe no estoque da loja.
      */
     public function place(array $data): Order
     {
@@ -45,6 +48,7 @@ class OrderService
             $customerId = $data['customer_id'] ?? (! empty($data['customer']['name']) ? Customer::create($data['customer'])->id : null);
             $placedAt = $data['placed_at'] ?? now();
             $paid = (bool) ($data['paid'] ?? false);
+            $movesStock = ($data['shipping_method'] ?? null) !== 'full';
 
             $lines = [];
             $subtotal = 0;
@@ -80,6 +84,11 @@ class OrderService
                 'placed_at' => $placedAt,
                 'paid_at' => $paid ? $placedAt : null,
                 'reserved_until' => $paid ? null : $placedAt->copy()->addHours(self::RESERVATION_HOURS),
+                'shipping_method' => $data['shipping_method'] ?? null,
+                'ship_by' => $data['ship_by'] ?? null,
+                'shipping_address' => array_filter($data['shipping_address'] ?? [], fn ($v) => filled($v)) ?: null,
+                'external_shipment_id' => $data['external_shipment_id'] ?? null,
+                'connection_id' => $data['connection_id'] ?? null,
             ]);
 
             foreach ($lines as [$variant, $quantity, $price, $unitCost]) {
@@ -94,6 +103,9 @@ class OrderService
                     'unit_cost_cents' => $unitCost,
                     'total_cents' => $price * $quantity,
                 ]);
+                if (! $movesStock) {
+                    continue;
+                }
                 $paid
                     ? $this->stock->sell($variant, $quantity, $order->id)
                     : $this->stock->reserve($variant, $quantity, $order->id);
@@ -110,7 +122,8 @@ class OrderService
      * Observação e rastreio sempre; forma de pagamento fora do marketplace; desconto e frete só nos
      * pedidos digitados (balcão, WhatsApp, Instagram): nos outros vêm do canal ou o cliente já viu o Pix.
      *
-     * @param  array{notes?: ?string, tracking_code?: ?string, payment_method?: ?string, discount_cents?: ?int, shipping_cents?: ?int}  $data
+     * @param  array{notes?: ?string, tracking_code?: ?string, payment_method?: ?string, discount_cents?: ?int, shipping_cents?: ?int,
+     *     shipping_method?: ?string, shipping_address?: ?array}  $data
      */
     public function updateDetails(Order $order, array $data): void
     {
@@ -123,6 +136,13 @@ class OrderService
             if (array_key_exists($field, $data)) {
                 $changes[$field] = $data[$field];
             }
+        }
+        // Forma de envio e endereço: "full" só vem do canal (trocar de/para Full mudaria quem baixa o estoque).
+        if (array_key_exists('shipping_method', $data) && ! $order->isFull() && $data['shipping_method'] !== 'full') {
+            $changes['shipping_method'] = $data['shipping_method'] ?: null;
+        }
+        if (array_key_exists('shipping_address', $data)) {
+            $changes['shipping_address'] = array_filter($data['shipping_address'] ?? [], fn ($v) => filled($v)) ?: null;
         }
         if (! empty($data['payment_method']) && $data['payment_method'] !== 'marketplace' && $order->payment_method !== 'marketplace') {
             $changes['payment_method'] = $data['payment_method'];
@@ -144,7 +164,9 @@ class OrderService
 
         DB::transaction(function () use ($order, $method) {
             foreach ($order->items()->with('variant')->get() as $item) {
-                $this->stock->sell($item->variant, $item->quantity, $order->id, fromReservation: true);
+                if ($item->variant && ! $order->isFull()) {
+                    $this->stock->sell($item->variant, $item->quantity, $order->id, fromReservation: true);
+                }
             }
             $order->update(['status' => 'paid', 'paid_at' => now(), 'reserved_until' => null, 'payment_method' => $method ?? $order->payment_method]);
             Audit::record('commerce.order.paid', subject: $order);
@@ -176,7 +198,7 @@ class OrderService
 
         DB::transaction(function () use ($order, $reason) {
             foreach ($order->items()->with('variant')->get() as $item) {
-                if (! $item->variant) {
+                if (! $item->variant || $order->isFull()) {
                     continue;
                 }
                 $order->status === 'awaiting_payment'

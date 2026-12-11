@@ -95,6 +95,14 @@
                 <input id="first_due" name="first_due" type="date" value="{{ old('first_due', today()->addMonth()->toDateString()) }}">
             </div>
             <div data-credit-box style="grid-column:1/-1;" @if (old('payment_method') !== 'crediario') hidden @endif><div class="alert info" style="margin:0;">Crediário: a venda sai do estoque agora e o valor vira parcelas mensais em <b>Financeiro › A receber</b>, no nome da cliente <span id="credit-preview"></span>. O WhatsApp lembra antes de cada vencimento (se ligado).</div></div>
+            <div>
+                <label for="shipping_method">Como sai (expedição)</label>
+                <select id="shipping_method" name="shipping_method"><option value="">Entregue na hora / não precisa</option>@foreach (\App\Commerce\Orders\Order::SHIPPING_METHODS as $k => $l)@continue($k === 'full')<option value="{{ $k }}" @selected(old('shipping_method') === $k)>{{ $l }}</option>@endforeach</select>
+            </div>
+            <div style="grid-column: span 2;">
+                <label for="address">Endereço de entrega (para a etiqueta)</label>
+                <input id="address" name="address" maxlength="500" value="{{ old('address') }}" placeholder="Rua, número, bairro, cidade/UF, CEP">
+            </div>
             <div style="grid-column: 1 / -1;">
                 <label for="notes">Observações</label>
                 <textarea id="notes" name="notes" rows="2" maxlength="2000">{{ old('notes') }}</textarea>

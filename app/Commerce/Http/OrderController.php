@@ -113,6 +113,8 @@ class OrderController
             'paid' => ['nullable', 'boolean'],
             'payment_method' => ['nullable', Rule::in(array_keys(Order::PAYMENT_METHODS))],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'shipping_method' => ['nullable', Rule::in(array_diff(array_keys(Order::SHIPPING_METHODS), ['full']))],
+            'address' => ['nullable', 'string', 'max:500'],
             'installments' => ['nullable', 'integer', 'min:1', 'max:'.FinanceService::MAX_INSTALLMENTS],
             'first_due' => ['nullable', 'date'],
         ], [], ['channel' => 'canal', 'customer.email' => 'e-mail do cliente', 'installments' => 'parcelas', 'first_due' => 'primeiro vencimento']);
@@ -144,6 +146,8 @@ class OrderController
             'paid' => $credit || (bool) ($data['paid'] ?? false),
             'payment_method' => $data['payment_method'] ?? null,
             'notes' => $data['notes'] ?? null,
+            'shipping_method' => $data['shipping_method'] ?? null,
+            'shipping_address' => ['text' => $data['address'] ?? null],
         ]), function (Order $order) use ($credit, $data) {
             if ($credit) {
                 app(FinanceService::class)->installments([], $order->total_cents, (int) ($data['installments'] ?? 1),
@@ -180,9 +184,18 @@ class OrderController
             'payment_method' => ['nullable', Rule::in(array_keys(Order::PAYMENT_METHODS))],
             'discount' => ['nullable', 'string', 'max:20'],
             'shipping' => ['nullable', 'string', 'max:20'],
-        ], [], ['notes' => 'observações', 'tracking_code' => 'rastreio', 'discount' => 'desconto', 'shipping' => 'frete']);
+            'shipping_method' => ['nullable', Rule::in(array_diff(array_keys(Order::SHIPPING_METHODS), ['full']))],
+            'address' => ['nullable', 'string', 'max:500'],
+        ], [], ['notes' => 'observações', 'tracking_code' => 'rastreio', 'discount' => 'desconto', 'shipping' => 'frete', 'shipping_method' => 'forma de envio', 'address' => 'endereço']);
 
         $changes = ['notes' => $data['notes'] ?? null];
+        if ($request->has('shipping_method')) {
+            $changes['shipping_method'] = $data['shipping_method'] ?? null;
+        }
+        if ($request->has('address')) {
+            // Endereço digitado substitui só o texto livre; endereço estruturado do marketplace fica.
+            $changes['shipping_address'] = array_merge($order->shipping_address ?? [], ['text' => $data['address'] ?? null]);
+        }
         if ($request->has('tracking_code')) {
             $changes['tracking_code'] = $data['tracking_code'] ?? null;
         }

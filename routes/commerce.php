@@ -3,6 +3,7 @@
 use App\Commerce\Http\AuthController;
 use App\Commerce\Http\BillingController;
 use App\Commerce\Http\CategoryController;
+use App\Commerce\Http\FulfillmentController;
 use App\Commerce\Http\ChannelController;
 use App\Commerce\Http\ConsignmentController;
 use App\Commerce\Http\CustomerController;
@@ -184,6 +185,14 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
             Route::post('/pedidos/{order}/nota', [FiscalController::class, 'store'])->middleware('throttle:30,1')->name('orders.fiscal');
             Route::get('/pedidos/{order}/nota/{document}/xml', [FiscalController::class, 'download'])->name('orders.fiscal.xml');
             Route::post('/pedidos/{order}/nota/{document}/apagar', [FiscalController::class, 'destroy'])->name('orders.fiscal.destroy');
+            Route::get('/expedicao', [FulfillmentController::class, 'index'])->name('fulfillment');
+            Route::post('/expedicao/separar', [FulfillmentController::class, 'pick'])->name('fulfillment.pick');
+            Route::get('/expedicao/lista', [FulfillmentController::class, 'picking'])->name('fulfillment.picking');
+            Route::get('/expedicao/etiquetas', [FulfillmentController::class, 'labels'])->name('fulfillment.labels');
+            Route::get('/expedicao/etiquetas/canal/{connection}', [FulfillmentController::class, 'channelLabels'])->middleware('throttle:30,1')->name('fulfillment.labels.channel');
+            Route::post('/expedicao/despachar', [FulfillmentController::class, 'ship'])->name('fulfillment.ship');
+            Route::get('/expedicao/{order}/conferir', [FulfillmentController::class, 'check'])->name('fulfillment.check');
+            Route::post('/expedicao/{order}/conferir', [FulfillmentController::class, 'confirmCheck'])->name('fulfillment.check.confirm');
             Route::get('/clientes', [CustomerController::class, 'index'])->name('customers');
             Route::post('/clientes', [CustomerController::class, 'store'])->name('customers.store');
             Route::get('/clientes/{customer}', [CustomerController::class, 'show'])->name('customers.show');

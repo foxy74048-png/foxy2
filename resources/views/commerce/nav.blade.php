@@ -6,6 +6,7 @@
 @endif
 @if (\App\Commerce\Access::allows($currentMembership, 'commerce.orders.manage'))
     <x-core::nav-link href="{{ route('commerce.orders') }}" :active="request()->routeIs('commerce.orders*')" icon="send">Pedidos</x-core::nav-link>
+    <x-core::nav-link href="{{ route('commerce.fulfillment') }}" :active="request()->routeIs('commerce.fulfillment*')" icon="send">Expedição</x-core::nav-link>
     <x-core::nav-link href="{{ route('commerce.customers') }}" :active="request()->routeIs('commerce.customers*')" icon="users">Clientes</x-core::nav-link>
     <x-core::nav-link href="{{ route('commerce.consignments') }}" :active="request()->routeIs('commerce.consignments*')" icon="copy">Consignação (maletas)</x-core::nav-link>
     <x-core::nav-link href="{{ route('commerce.selections') }}" :active="request()->routeIs('commerce.selections*')" icon="send">Seleções para clientes</x-core::nav-link>
