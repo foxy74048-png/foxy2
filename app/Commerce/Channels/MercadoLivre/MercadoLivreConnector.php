@@ -3,6 +3,8 @@
 namespace App\Commerce\Channels\MercadoLivre;
 
 use App\Commerce\Catalog\ProductImage;
+use App\Commerce\Channels\AcceptsInvoices;
+use App\Commerce\Orders\Order;
 use App\Commerce\Channels\ChannelConnection;
 use App\Commerce\Channels\ChannelConnector;
 use App\Commerce\Channels\ChannelError;
@@ -29,7 +31,7 @@ use Illuminate\Support\Str;
  * Envio (docs/09, seção 14): /shipments com "x-format-new"; prazo de despacho, endereço, logística e etiqueta
  * (/shipment_labels) — nomes de campos a conferir com a conta real (ver docs/10).
  */
-class MercadoLivreConnector implements ChannelConnector, ImportsListings, ProvidesShippingLabels
+class MercadoLivreConnector implements AcceptsInvoices, ChannelConnector, ImportsListings, ProvidesShippingLabels
 {
     /** Tipo de logística do Mercado Envios → forma de envio do Foxy (Order::SHIPPING_METHODS). */
     private const LOGISTICS = [
@@ -278,6 +280,14 @@ class MercadoLivreConnector implements ChannelConnector, ImportsListings, Provid
                 'phone' => data_get($shipment, 'destination.receiver_phone') ?? ($a['receiver_phone'] ?? null),
             ], fn ($v) => filled($v)),
         ];
+    }
+
+    /** Nota emitida pelo lojista: XML no pacote do pedido (pedido sem pacote usa o próprio id). A confirmar com a conta real. */
+    public function uploadInvoice(ChannelConnection $connection, Order $order, string $xml): void
+    {
+        $pack = $order->external_pack_id ?: $order->external_id;
+        $this->check($this->api($connection)->asMultipart()->attach('fiscal_document', $xml, 'nfe-'.$order->number.'.xml', ['Content-Type' => 'application/xml'])
+            ->post("/packs/{$pack}/fiscal_documents"));
     }
 
     public function shippingLabels(ChannelConnection $connection, array $shipmentIds): array

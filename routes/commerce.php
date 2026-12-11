@@ -3,6 +3,7 @@
 use App\Commerce\Http\AuthController;
 use App\Commerce\Http\BillingController;
 use App\Commerce\Http\CategoryController;
+use App\Commerce\Http\FiscalSettingsController;
 use App\Commerce\Http\FulfillmentController;
 use App\Commerce\Http\ListingImportController;
 use App\Commerce\Http\ChannelController;
@@ -186,6 +187,11 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
             Route::post('/pedidos/{order}/nota', [FiscalController::class, 'store'])->middleware('throttle:30,1')->name('orders.fiscal');
             Route::get('/pedidos/{order}/nota/{document}/xml', [FiscalController::class, 'download'])->name('orders.fiscal.xml');
             Route::post('/pedidos/{order}/nota/{document}/apagar', [FiscalController::class, 'destroy'])->name('orders.fiscal.destroy');
+            Route::post('/pedidos/{order}/nota/emitir', [FiscalController::class, 'emit'])->middleware('throttle:30,1')->name('orders.fiscal.emit');
+            Route::post('/pedidos/{order}/nota/{document}/consultar', [FiscalController::class, 'refresh'])->middleware('throttle:30,1')->name('orders.fiscal.refresh');
+            Route::post('/pedidos/{order}/nota/{document}/enviar-canal', [FiscalController::class, 'sendToChannel'])->middleware('throttle:30,1')->name('orders.fiscal.send');
+            Route::post('/pedidos/{order}/dados-nota', [FiscalController::class, 'buyerData'])->name('orders.fiscal.buyer');
+            Route::post('/expedicao/notas', [FiscalController::class, 'emitMany'])->middleware('throttle:10,1')->name('fulfillment.invoices');
             Route::get('/expedicao', [FulfillmentController::class, 'index'])->name('fulfillment');
             Route::post('/expedicao/separar', [FulfillmentController::class, 'pick'])->name('fulfillment.pick');
             Route::get('/expedicao/lista', [FulfillmentController::class, 'picking'])->name('fulfillment.picking');
@@ -200,6 +206,11 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
             Route::post('/clientes/{customer}', [CustomerController::class, 'update'])->name('customers.update');
         });
         Route::post('/pedidos/{order}/cancelar', [OrderController::class, 'cancel'])->middleware('commerce.can:commerce.orders.cancel')->name('orders.cancel');
+        Route::post('/pedidos/{order}/nota/{document}/cancelar', [FiscalController::class, 'cancel'])->middleware(['commerce.can:commerce.orders.cancel', 'throttle:10,1'])->name('orders.fiscal.cancel');
+        Route::middleware('commerce.can:commerce.store.manage')->group(function () {
+            Route::get('/nota-fiscal', [FiscalSettingsController::class, 'show'])->name('fiscal.settings');
+            Route::post('/nota-fiscal', [FiscalSettingsController::class, 'update'])->name('fiscal.settings.update');
+        });
 
         // Marketplaces e anúncios (fatia 7)
         // Financeiro (a receber, a pagar, fluxo) e WhatsApp da loja (cobranças e lembretes).

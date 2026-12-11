@@ -55,6 +55,7 @@
                     <button type="submit" formaction="{{ route('commerce.fulfillment.pick') }}">Separar e imprimir a lista</button>
                     <button type="submit" class="secondary" data-get formmethod="get" formaction="{{ route('commerce.fulfillment.picking') }}">Lista de separação</button>
                     <button type="submit" class="secondary" data-get formmethod="get" formaction="{{ route('commerce.fulfillment.labels') }}">Etiquetas</button>
+                    <button type="submit" class="secondary" formaction="{{ route('commerce.fulfillment.invoices') }}" onclick="return confirm('Emitir a NF-e dos pedidos marcados que ainda não têm nota?');">Emitir notas</button>
                     <button type="submit" class="secondary" formaction="{{ route('commerce.fulfillment.ship') }}" onclick="return confirm('Marcar os pedidos marcados como enviados?');">Marcar como enviados</button>
                 </div>
                 <div class="table-wrap"><table>

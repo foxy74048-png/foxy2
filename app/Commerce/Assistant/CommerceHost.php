@@ -106,7 +106,11 @@ class CommerceHost
         - **Planilha:** Pedidos › Baixar planilha (abre no Excel, com os filtros da tela).
 
         ## Nota fiscal
-        - O Foxy ainda não emite nota. Emitiu no seu emissor ou no marketplace? Abra o pedido › Nota fiscal › anexe o XML ou cole a chave de acesso (44 números).
+        - **Emitir NF-e pelo Foxy:** primeiro, menu Nota fiscal (dono/gerente): conta no provedor Focus NFe com a empresa e o certificado A1 cadastrados lá, token, CNPJ, UF, CSOSN, CST de PIS/COFINS e CFOP (confira com o contador). Teste em Homologação; depois Produção. Só Simples Nacional/MEI por enquanto.
+        - **Dados que a nota pede:** NCM de cada produto (Produtos › editar › Dados para envio e nota; também origem e CEST) e CPF/CNPJ + endereço do comprador (pedido › Nota fiscal › Dados do comprador; nos pedidos do Mercado Livre já vêm). O pedido mostra o que falta.
+        - **Emitir:** pedido › Nota fiscal › Emitir NF-e, ou na Expedição marque vários › Emitir notas. Fica "Processando" e autoriza sozinha em até 2 minutos (ou "Consultar agora"). Autorizada: DANFE (PDF), XML, e vai sozinha ao Mercado Livre (se ligado na configuração). Recusada: aparece o motivo; corrija e emita de novo.
+        - **Cancelar nota:** pedido › Nota fiscal › Cancelar nota, com o motivo (mín. 15 letras; só dono e gerente; a SEFAZ costuma aceitar até 24 h depois).
+        - Emitiu no seu emissor ou no marketplace? Abra o pedido › Nota fiscal › anexe o XML ou cole a chave de acesso (44 números).
         - Pedidos › filtro "Vendidos sem nota" mostra o que falta.
 
         ## Marketplaces e anúncios

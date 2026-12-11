@@ -344,7 +344,9 @@ class ProductController
             'specs.width_cm' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'specs.length_cm' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'specs.ncm' => ['nullable', 'digits:8'],
-        ], [], ['name' => 'nome', 'category_id' => 'categoria', 'specs.ncm' => 'NCM', 'specs.weight_g' => 'peso']);
+            'specs.origin' => ['nullable', 'in:0,1,2,3,4,5,6,7,8'],
+            'specs.cest' => ['nullable', 'digits:7'],
+        ], [], ['name' => 'nome', 'category_id' => 'categoria', 'specs.ncm' => 'NCM', 'specs.weight_g' => 'peso', 'specs.origin' => 'origem', 'specs.cest' => 'CEST']);
 
         $data['specs'] = array_filter($data['specs'] ?? [], fn ($v) => $v !== null && $v !== '') ?: null;
 

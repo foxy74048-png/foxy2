@@ -81,7 +81,7 @@ class DashboardController
                 ->count(),
             'toShip' => Order::whereIn('status', ['paid', 'in_fulfillment'])->count(),
             'awaiting' => Order::where('status', 'awaiting_payment')->count(),
-            'withoutInvoice' => Order::sold()->where('placed_at', '>=', now()->subDays(29)->startOfDay())->whereDoesntHave('fiscalDocuments')->count(),
+            'withoutInvoice' => Order::sold()->where('placed_at', '>=', now()->subDays(29)->startOfDay())->whereDoesntHave('invoices')->count(),
             'finance' => null,
             'alerts' => null,
             'maletas' => Access::allows($request->attributes->get('commerce.membership'), 'commerce.orders.manage')

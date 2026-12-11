@@ -62,3 +62,11 @@
     <label for="ncm">NCM (8 dígitos)</label>
     <input id="ncm" name="specs[ncm]" inputmode="numeric" maxlength="8" value="{{ old('specs.ncm', $p?->spec('ncm')) }}">
 </div>
+<div>
+    <label for="origin">Origem (nota fiscal)</label>
+    <select id="origin" name="specs[origin]"><option value="">0 – Nacional (padrão)</option>@foreach (\App\Commerce\Fiscal\FiscalSettings::ORIGINS as $k => $l)@continue($k === '0')<option value="{{ $k }}" @selected((string) old('specs.origin', $p?->spec('origin')) === (string) $k)>{{ $l }}</option>@endforeach</select>
+</div>
+<div>
+    <label for="cest">CEST (se o contador pedir)</label>
+    <input id="cest" name="specs[cest]" inputmode="numeric" maxlength="7" value="{{ old('specs.cest', $p?->spec('cest')) }}">
+</div>

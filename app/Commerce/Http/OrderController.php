@@ -53,7 +53,7 @@ class OrderController
 
     private function exportAs(array $filters, string $format): Response
     {
-        $orders = $this->query($filters)->with('customer', 'fiscalDocuments')->orderBy('placed_at')->get();
+        $orders = $this->query($filters)->with('customer', 'invoices')->orderBy('placed_at')->get();
 
         return (new Export('Pedidos'))
             ->filters([
@@ -68,7 +68,7 @@ class OrderController
                 $orders->map(fn (Order $o) => [
                     $o->number, $o->placed_at, $o->channelLabel(), $o->statusLabel(), $o->customer?->name, Order::PAYMENT_METHODS[$o->payment_method] ?? null,
                     $o->subtotal_cents, $o->discount_cents, $o->shipping_cents, $o->fee_cents, $o->total_cents, $o->cost_cents, $o->status === 'canceled' ? null : $o->profitCents(),
-                    $o->fiscalDocuments->first()?->number, $o->fiscalDocuments->first()?->access_key ? "\u{200B}".$o->fiscalDocuments->first()->access_key : null,
+                    $o->invoices->first()?->number, $o->invoices->first()?->access_key ? "\u{200B}".$o->invoices->first()->access_key : null,
                 ]))
             ->download($format);
     }
@@ -162,6 +162,8 @@ class OrderController
     {
         return view('commerce.orders.show', [
             'order' => $order->load('items', 'customer', 'fiscalDocuments', 'receivables'),
+            'fiscalSettings' => $fiscalSettings = \App\Commerce\Fiscal\FiscalSettings::current(),
+            'fiscalProblems' => $fiscalSettings ? app(\App\Commerce\Fiscal\FiscalService::class)->problems($order, $fiscalSettings) : [],
             // Peças para troca: primeiro as do mesmo produto (outro tamanho/cor), depois o resto.
             'swap' => $order->status === 'canceled' ? collect() : Variant::with('product')->where('status', 'active')->orderBy('sku')->limit(3000)->get()
                 ->sortBy(fn ($v) => $order->items->pluck('product_id')->contains($v->product_id) ? 0 : 1)->values(),
@@ -268,8 +270,8 @@ class OrderController
             ->whereBetween('placed_at', [$from, $to])
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
             ->when($filters['canal'] ?? null, fn ($q, $c) => $q->where('channel', $c))
-            ->when(($filters['nota'] ?? null) === 'sem', fn ($q) => $q->sold()->whereDoesntHave('fiscalDocuments'))
-            ->when(($filters['nota'] ?? null) === 'com', fn ($q) => $q->whereHas('fiscalDocuments'))
+            ->when(($filters['nota'] ?? null) === 'sem', fn ($q) => $q->sold()->whereDoesntHave('invoices'))
+            ->when(($filters['nota'] ?? null) === 'com', fn ($q) => $q->whereHas('invoices'))
             ->when($filters['busca'] ?? null, function ($q, $term) {
                 $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%';
                 $q->where(fn ($q) => $q->where('number', ctype_digit($term) ? (int) $term : 0)

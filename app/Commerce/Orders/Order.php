@@ -76,7 +76,7 @@ class Order extends Model
         'number', 'channel', 'external_id', 'customer_id', 'status', 'payment_method', 'subtotal_cents', 'discount_cents',
         'shipping_cents', 'fee_cents', 'total_cents', 'cost_cents', 'tracking_code', 'notes', 'created_by', 'placed_at',
         'paid_at', 'shipped_at', 'completed_at', 'canceled_at', 'reserved_until',
-        'shipping_method', 'ship_by', 'picked_at', 'checked_at', 'shipping_address', 'external_shipment_id', 'connection_id',
+        'shipping_method', 'ship_by', 'picked_at', 'checked_at', 'shipping_address', 'external_shipment_id', 'connection_id', 'external_pack_id',
     ];
 
     protected function casts(): array
@@ -111,6 +111,12 @@ class Order extends Model
     public function fiscalDocuments(): HasMany
     {
         return $this->hasMany(FiscalDocument::class);
+    }
+
+    /** Notas que valem (autorizadas ou processando); recusadas e canceladas não contam como "tem nota". */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(FiscalDocument::class)->whereIn('status', ['authorized', 'processing']);
     }
 
     public function scopeSold(Builder $query): void

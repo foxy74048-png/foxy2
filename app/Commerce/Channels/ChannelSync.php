@@ -165,6 +165,7 @@ class ChannelSync
             'ship_by' => $external->shipBy,
             'shipping_address' => $external->address,
             'external_shipment_id' => $external->shipmentId,
+            'external_pack_id' => $external->packId,
         ]);
         $this->mirrorShipping($order, $external, $connection);
 
@@ -318,7 +319,7 @@ class ChannelSync
         $found = 0;
         $orders = Order::sold()->where('channel', $connection->channel)->whereNotNull('external_id')
             ->where('placed_at', '>=', now()->subDays(30))
-            ->whereDoesntHave('fiscalDocuments')->limit(50)->get();
+            ->whereDoesntHave('invoices')->limit(50)->get();
         foreach ($orders as $order) {
             $invoice = $connector->fetchInvoice($connection, $order->external_id);
             if ($invoice && NfeXml::validKey($invoice['access_key'] ?? '')) {

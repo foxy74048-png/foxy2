@@ -8,8 +8,13 @@ use Illuminate\Support\Carbon;
 /**
  * Marketplace de mentira para os testes: guarda o que o Foxy mandou e devolve pedidos preparados.
  */
-class FakeConnector implements ChannelConnector, ImportsListings, ProvidesInvoices, ProvidesShippingLabels
+class FakeConnector implements AcceptsInvoices, ChannelConnector, ImportsListings, ProvidesInvoices, ProvidesShippingLabels
 {
+    /** @var array<int, array{order: string, xml: string}> notas recebidas do lojista */
+    public array $uploadedInvoices = [];
+
+    public ?string $failInvoiceWith = null;
+
     /** @var array<int, ExternalListing[]> páginas de anúncios que já existem no canal */
     public array $listingPages = [];
 
@@ -114,6 +119,14 @@ class FakeConnector implements ChannelConnector, ImportsListings, ProvidesInvoic
     public function channelStock(ChannelConnection $connection, Listing $listing): array
     {
         return $this->liveStock[$listing->external_id] ?? [];
+    }
+
+    public function uploadInvoice(ChannelConnection $connection, \App\Commerce\Orders\Order $order, string $xml): void
+    {
+        if ($this->failInvoiceWith) {
+            throw new ChannelError($this->failInvoiceWith);
+        }
+        $this->uploadedInvoices[] = ['order' => $order->external_id, 'xml' => $xml];
     }
 
     public function shippingLabels(ChannelConnection $connection, array $shipmentIds): array

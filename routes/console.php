@@ -17,6 +17,7 @@ Schedule::command('commerce:contas')->hourly();
 Schedule::command('commerce:reservas')->everyFifteenMinutes()->withoutOverlapping(10);
 Schedule::command('commerce:lembretes')->hourlyAt(5)->withoutOverlapping(55);
 Schedule::command('commerce:canais')->everyTenMinutes()->withoutOverlapping(15);
+Schedule::command('commerce:notas')->everyTwoMinutes()->withoutOverlapping(10);
 
 // Foxy Finanças (docs/12): carteiras no Foxy Admin (contagens e última atividade).
 Schedule::command('financas:contas')->hourlyAt(20);

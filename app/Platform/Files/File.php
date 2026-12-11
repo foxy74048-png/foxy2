@@ -39,6 +39,19 @@ class File extends Model
         return $file;
     }
 
+    /** Guarda um conteúdo gerado (ex.: XML que veio de uma API) na pasta da organização. */
+    public static function storeContent(string $content, string $extension, string $mime, string $ownerType, string $disk, string $folder): self
+    {
+        $file = new self(['owner_type' => $ownerType, 'disk' => $disk, 'mime' => $mime, 'size' => strlen($content)]);
+        $file->id = strtolower((string) Str::ulid());
+        $file->organization_id = ExecutionContext::current()->organization->getKey();
+        $file->path = "org/{$file->organization_id}/{$folder}/{$file->id}.{$extension}";
+        Storage::disk($disk)->put($file->path, $content);
+        $file->save();
+
+        return $file;
+    }
+
     public function url(): string
     {
         return Storage::disk($this->disk)->url($this->path);

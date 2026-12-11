@@ -30,6 +30,7 @@
     <x-core::nav-link href="{{ route('commerce.imports') }}" :active="request()->routeIs('commerce.imports*')" icon="copy">Importar planilhas e fotos</x-core::nav-link>
 @endif
 @if (\App\Commerce\Access::allows($currentMembership, 'commerce.store.manage'))
+    <x-core::nav-link href="{{ route('commerce.fiscal.settings') }}" :active="request()->routeIs('commerce.fiscal.*')" icon="settings">Nota fiscal</x-core::nav-link>
     <x-core::nav-link href="{{ route('commerce.store.settings') }}" :active="request()->routeIs('commerce.store.*')" icon="home">Loja própria</x-core::nav-link>
 @endif
 @if (\App\Commerce\Access::allows($currentMembership, 'commerce.team.view'))

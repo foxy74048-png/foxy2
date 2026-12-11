@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Nota fiscal de um pedido, emitida fora do Foxy. source: manual (XML ou chave digitada) ou o canal que trouxe.
+ * Nota fiscal de um pedido. source: manual (XML ou chave digitada), o canal que trouxe, ou "foxy" (emitida pelo
+ * Foxy no provedor fiscal; status processando → autorizada/recusada, e cancelada).
  */
 class FiscalDocument extends Model
 {
@@ -18,11 +19,25 @@ class FiscalDocument extends Model
 
     protected $table = 'commerce_fiscal_documents';
 
-    protected $fillable = ['order_id', 'source', 'access_key', 'number', 'series', 'issued_at', 'total_cents', 'xml_file_id'];
+    public const STATUSES = ['processing' => 'Processando', 'authorized' => 'Autorizada', 'error' => 'Recusada', 'canceled' => 'Cancelada'];
+
+    protected $fillable = ['order_id', 'source', 'access_key', 'number', 'series', 'issued_at', 'total_cents', 'xml_file_id',
+        'status', 'provider_ref', 'danfe_url', 'error', 'sent_to_channel_at', 'channel_error'];
 
     protected function casts(): array
     {
-        return ['issued_at' => 'datetime', 'total_cents' => 'integer'];
+        return ['issued_at' => 'datetime', 'total_cents' => 'integer', 'sent_to_channel_at' => 'datetime'];
+    }
+
+    public function statusLabel(): string
+    {
+        return self::STATUSES[$this->status] ?? $this->status;
+    }
+
+    /** Conta como "o pedido tem nota": autorizada ou ainda processando (não emitir duas). */
+    public function isActive(): bool
+    {
+        return in_array($this->status, ['authorized', 'processing'], true);
     }
 
     public function order(): BelongsTo

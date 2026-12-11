@@ -119,32 +119,73 @@
         </div>
     @endif
 
-    <div class="card" style="margin-top:16px;">
+    <div class="card" style="margin-top:16px;" id="nota-fiscal">
         <h3 style="margin-top:0;">Nota fiscal</h3>
-        @forelse ($order->fiscalDocuments as $doc)
-            <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+        @foreach ($order->fiscalDocuments->sortByDesc('created_at') as $doc)
+            <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:10px;">
                 <div>
-                    <strong>NF-e {{ $doc->number ?: "—" }}</strong> <span class="muted">série {{ $doc->series ?: "—" }}{{ $doc->issued_at ? " · emitida em ".$doc->issued_at->format("d/m/Y") : "" }}{{ $doc->source !== "manual" ? " · veio do ".(config("commerce.channels.{$doc->source}.label") ?? $doc->source) : "" }}</span>
-                    <div class="helper" style="font-family:monospace;">{{ $doc->formattedKey() }}</div>
+                    <strong>NF-e {{ $doc->number ?: "—" }}</strong>
+                    <span @class(['badge', 'success' => $doc->status === 'authorized', 'danger' => in_array($doc->status, ['error', 'canceled'], true)])>{{ $doc->statusLabel() }}</span>
+                    <span class="muted">série {{ $doc->series ?: "—" }}{{ $doc->issued_at ? " · emitida em ".$doc->issued_at->format("d/m/Y") : "" }}{{ $doc->source === 'foxy' ? ' · emitida pelo Foxy' : ($doc->source !== "manual" ? " · veio do ".(config("commerce.channels.{$doc->source}.label") ?? $doc->source) : "") }}</span>
+                    @if ($doc->access_key)<div class="helper" style="font-family:monospace;">{{ $doc->formattedKey() }}</div>@endif
+                    @if ($doc->status === 'error' && $doc->error)<div class="helper" style="color:var(--danger-text);">Motivo: {{ $doc->error }}</div>@endif
+                    @if ($doc->status === 'processing')<div class="helper">A SEFAZ está analisando; atualiza sozinho em até 2 minutos.</div>@endif
+                    @if ($doc->sent_to_channel_at)<div class="helper">Enviada ao {{ $order->channelLabel() }} em {{ $doc->sent_to_channel_at->format('d/m H:i') }}.</div>@elseif ($doc->channel_error)<div class="helper" style="color:var(--danger-text);">O {{ $order->channelLabel() }} recusou a nota: {{ $doc->channel_error }}</div>@endif
                 </div>
-                <div style="display:flex;gap:8px;">
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+                    @if ($doc->danfe_url && $doc->status === 'authorized')<a class="button secondary" href="{{ $doc->danfe_url }}" target="_blank" rel="noopener noreferrer">DANFE (PDF)</a>@endif
                     @if ($doc->xml_file_id)<a class="button secondary" href="{{ route("commerce.orders.fiscal.xml", [$order, $doc->id]) }}">Baixar XML</a>@endif
-                    <form method="POST" action="{{ route("commerce.orders.fiscal.destroy", [$order, $doc->id]) }}" onsubmit="return confirm('Desligar esta nota do pedido?');">@csrf<button type="submit" class="secondary">Desligar</button></form>
+                    @if ($doc->status === 'processing')<form method="POST" action="{{ route('commerce.orders.fiscal.refresh', [$order, $doc->id]) }}">@csrf<button type="submit" class="secondary">Consultar agora</button></form>@endif
+                    @if ($doc->status === 'authorized' && $doc->source === 'foxy' && $order->connection_id && ! $doc->sent_to_channel_at)<form method="POST" action="{{ route('commerce.orders.fiscal.send', [$order, $doc->id]) }}">@csrf<button type="submit" class="secondary">Mandar ao {{ $order->channelLabel() }}</button></form>@endif
+                    @if ($doc->status === 'authorized' && $doc->source === 'foxy' && \App\Commerce\Access::allows($currentMembership, 'commerce.orders.cancel'))
+                        <form method="POST" action="{{ route('commerce.orders.fiscal.cancel', [$order, $doc->id]) }}" style="display:flex;gap:6px;align-items:flex-end;" onsubmit="return confirm('Cancelar esta nota na SEFAZ? Não dá para desfazer.');">
+                            @csrf<div><label for="just-{{ $doc->id }}" style="font-size:.8rem;">Motivo (mín. 15 letras)</label><input id="just-{{ $doc->id }}" name="justification" minlength="15" maxlength="255" required></div><button type="submit" class="danger">Cancelar nota</button>
+                        </form>
+                    @endif
+                    @if ($doc->source !== 'foxy' || ! $doc->isActive())
+                        <form method="POST" action="{{ route("commerce.orders.fiscal.destroy", [$order, $doc->id]) }}" onsubmit="return confirm('Tirar esta nota do pedido?');">@csrf<button type="submit" class="secondary">{{ $doc->source === 'foxy' ? 'Tirar da lista' : 'Desligar' }}</button></form>
+                    @endif
                 </div>
             </div>
-        @empty
+        @endforeach
+
+        @if (! $order->fiscalDocuments->contains(fn ($d) => $d->isActive()))
             @if (in_array($order->status, \App\Commerce\Orders\Order::SOLD, true))
-                <p class="helper" style="margin-top:0;">Emitiu a nota no seu emissor ou no marketplace? Anexe o XML ou cole a chave de acesso (44 números do DANFE).</p>
+                @if ($fiscalSettings)
+                    @if ($fiscalProblems)
+                        <div class="alert info" style="margin:0 0 12px;">Para emitir a NF-e pelo Foxy: {{ implode(' ', $fiscalProblems) }}</div>
+                    @else
+                        <form method="POST" action="{{ route('commerce.orders.fiscal.emit', $order) }}" style="margin-bottom:12px;">@csrf<button type="submit">Emitir NF-e{{ $fiscalSettings->environment === 'homologacao' ? ' (homologação)' : '' }}</button></form>
+                    @endif
+                    @php($a = $order->shipping_address ?? [])
+                    <details @if ($fiscalProblems) open @endif style="margin-bottom:12px;">
+                        <summary><strong>Dados do comprador para a nota</strong> (CPF/CNPJ e endereço)</summary>
+                        <form method="POST" action="{{ route('commerce.orders.fiscal.buyer', $order) }}" class="form-grid" style="align-items:end;margin-top:8px;">
+                            @csrf
+                            <div><label for="b-doc">CPF ou CNPJ</label><input id="b-doc" name="document" inputmode="numeric" value="{{ old('document', $order->customer?->document) }}" required></div>
+                            <div style="grid-column:span 2;"><label for="b-name">Nome na nota</label><input id="b-name" name="name" maxlength="120" value="{{ old('name', $a['name'] ?? $order->customer?->name) }}"></div>
+                            <div style="grid-column:span 2;"><label for="b-street">Rua</label><input id="b-street" name="street" maxlength="120" value="{{ old('street', $a['street'] ?? '') }}" required></div>
+                            <div><label for="b-number">Número</label><input id="b-number" name="number" maxlength="20" value="{{ old('number', $a['number'] ?? '') }}" required></div>
+                            <div><label for="b-comp">Complemento</label><input id="b-comp" name="complement" maxlength="60" value="{{ old('complement', $a['complement'] ?? '') }}"></div>
+                            <div><label for="b-district">Bairro</label><input id="b-district" name="district" maxlength="60" value="{{ old('district', $a['district'] ?? '') }}" required></div>
+                            <div><label for="b-city">Cidade</label><input id="b-city" name="city" maxlength="60" value="{{ old('city', $a['city'] ?? $order->customer?->city) }}" required></div>
+                            <div><label for="b-state">UF</label><input id="b-state" name="state" maxlength="2" value="{{ old('state', $a['state'] ?? $order->customer?->state) }}" required></div>
+                            <div><label for="b-zip">CEP</label><input id="b-zip" name="zip" inputmode="numeric" maxlength="10" value="{{ old('zip', $a['zip'] ?? '') }}" required></div>
+                            <div><button type="submit" class="secondary">Salvar dados</button></div>
+                        </form>
+                    </details>
+                @endif
+                <p class="helper" style="margin-top:0;">{{ $fiscalSettings ? 'Ou, se emitiu' : 'Emitiu' }} a nota no seu emissor ou no marketplace? Anexe o XML ou cole a chave de acesso (44 números do DANFE).@unless ($fiscalSettings) Para emitir pelo Foxy, configure em <a href="{{ route('commerce.fiscal.settings') }}">Nota fiscal</a>.@endunless</p>
                 <form method="POST" action="{{ route("commerce.orders.fiscal", $order) }}" enctype="multipart/form-data" class="form-grid" style="align-items:end;">
                     @csrf
                     <div><label for="xml">XML da nota</label><input id="xml" type="file" name="xml" accept=".xml,text/xml"></div>
                     <div><label for="access_key">ou a chave de acesso</label><input id="access_key" name="access_key" inputmode="numeric" maxlength="60" placeholder="0000 0000 0000 ..."></div>
-                    <div><button type="submit">Ligar nota</button></div>
+                    <div><button type="submit" class="secondary">Ligar nota</button></div>
                 </form>
             @else
                 <p class="helper" style="margin:0;">A nota entra quando o pedido estiver pago.</p>
             @endif
-        @endforelse
+        @endif
     </div>
     @if ($order->status !== 'canceled')
         @php($manual = in_array($order->channel, \App\Commerce\Orders\Order::MANUAL_CHANNELS, true))

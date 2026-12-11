@@ -89,6 +89,7 @@ class OrderService
                 'shipping_address' => array_filter($data['shipping_address'] ?? [], fn ($v) => filled($v)) ?: null,
                 'external_shipment_id' => $data['external_shipment_id'] ?? null,
                 'connection_id' => $data['connection_id'] ?? null,
+                'external_pack_id' => $data['external_pack_id'] ?? null,
             ]);
 
             foreach ($lines as [$variant, $quantity, $price, $unitCost]) {
