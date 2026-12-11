@@ -6,11 +6,15 @@ use App\Commerce\Catalog\ProductImage;
 use App\Commerce\Channels\ChannelConnection;
 use App\Commerce\Channels\ChannelConnector;
 use App\Commerce\Channels\ChannelError;
+use App\Commerce\Channels\ExternalListing;
 use App\Commerce\Channels\ExternalOrder;
+use App\Commerce\Channels\ImportsListings;
 use App\Commerce\Channels\Listing;
 use App\Commerce\Channels\ListingVariant;
+use App\Commerce\Channels\ProvidesShippingLabels;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -22,9 +26,17 @@ use Illuminate\Support\Str;
  * Pontos a conferir na documentação oficial ao criar o app: modelo "User Products" (preço por variação) em
  * algumas categorias, tabela de medidas obrigatória em moda (SIZE_GRID_ID) e nomes de atributos por categoria.
  * Erros do Mercado Livre vão para a tela do anúncio como vieram (ChannelError).
+ * Envio (docs/09, seção 14): /shipments com "x-format-new"; prazo de despacho, endereço, logística e etiqueta
+ * (/shipment_labels) — nomes de campos a conferir com a conta real (ver docs/10).
  */
-class MercadoLivreConnector implements ChannelConnector
+class MercadoLivreConnector implements ChannelConnector, ImportsListings, ProvidesShippingLabels
 {
+    /** Tipo de logística do Mercado Envios → forma de envio do Foxy (Order::SHIPPING_METHODS). */
+    private const LOGISTICS = [
+        'fulfillment' => 'full', 'self_service' => 'flex', 'cross_docking' => 'coleta',
+        'drop_off' => 'agencia', 'xd_drop_off' => 'agencia', 'default' => 'correios',
+    ];
+
     private const API = 'https://api.mercadolibre.com';
 
     private const AUTH = 'https://auth.mercadolivre.com.br/authorization';
@@ -167,7 +179,7 @@ class MercadoLivreConnector implements ChannelConnector
     public function parseNotification(Request $request): ?array
     {
         $data = $request->json()->all();
-        if (! isset($data['topic'], $data['resource']) || ! in_array($data['topic'], ['orders_v2', 'orders'], true)) {
+        if (! isset($data['topic'], $data['resource']) || ! in_array($data['topic'], ['orders_v2', 'orders', 'shipments'], true)) {
             return null;
         }
 
@@ -176,19 +188,35 @@ class MercadoLivreConnector implements ChannelConnector
 
     public function fetchOrder(ChannelConnection $connection, string $resource): ExternalOrder
     {
-        $id = Str::afterLast(trim($resource, '/'), '/');
+        $shipment = null;
+        if (str_contains($resource, 'shipments')) {
+            // Aviso de envio: o pedido é o do envio.
+            $shipment = $this->shipment($connection, Str::afterLast(trim($resource, '/'), '/'));
+            $id = (string) ($shipment['order_id'] ?? throw new ChannelError('Envio sem pedido no Mercado Livre.'));
+        } else {
+            $id = Str::afterLast(trim($resource, '/'), '/');
+        }
         $order = $this->check($this->api($connection)->get("/orders/{$id}"))->json();
+        if (! $shipment && filled($order['shipping']['id'] ?? null)) {
+            $shipment = rescue(fn () => $this->shipment($connection, (string) $order['shipping']['id']), null, false);
+        }
 
         $items = [];
         $fee = 0;
         foreach ($order['order_items'] ?? [] as $line) {
             $quantity = (int) $line['quantity'];
-            $items[] = ['sku' => $this->orderSku($connection, $line['item'] ?? []), 'quantity' => $quantity, 'unit_price_cents' => (int) round($line['unit_price'] * 100)];
+            $items[] = ['sku' => $this->orderSku($connection, $line['item'] ?? []), 'quantity' => $quantity, 'unit_price_cents' => (int) round($line['unit_price'] * 100),
+                'listing_id' => isset($line['item']['id']) ? (string) $line['item']['id'] : null,
+                'variation_id' => filled($line['item']['variation_id'] ?? null) ? (string) $line['item']['variation_id'] : null];
             $fee += (int) round(($line['sale_fee'] ?? 0) * 100) * $quantity;
         }
 
         $buyer = $order['buyer'] ?? [];
         $name = trim(($buyer['first_name'] ?? '').' '.($buyer['last_name'] ?? '')) ?: ($buyer['nickname'] ?? null);
+        // CPF/CNPJ do comprador (para a nota): permissão de dados de faturamento no app.
+        $billing = rescue(fn () => $this->check($this->api($connection)->get("/orders/{$id}/billing_info"))->json(), [], false);
+        $document = data_get($billing, 'buyer.billing_info.identification.number') ?? data_get($billing, 'billing_info.doc_number');
+        $shipping = $this->shippingData($shipment);
 
         return new ExternalOrder(
             externalId: (string) $order['id'],
@@ -201,6 +229,122 @@ class MercadoLivreConnector implements ChannelConnector
             placedAt: Carbon::parse($order['date_created'] ?? now())->setTimezone(config('app.timezone')),
             feeCents: $fee,
             buyerName: $name,
+            shipmentId: $shipment ? (string) $shipment['id'] : (filled($order['shipping']['id'] ?? null) ? (string) $order['shipping']['id'] : null),
+            shippingMethod: $shipping['method'],
+            shipBy: $shipping['ship_by'],
+            shippingStatus: $shipping['status'],
+            trackingCode: $shipping['tracking'],
+            address: $shipping['address'],
+            buyerDocument: $document ? preg_replace('/\D/', '', (string) $document) : null,
+            packId: filled($order['pack_id'] ?? null) ? (string) $order['pack_id'] : null,
+        );
+    }
+
+    private function shipment(ChannelConnection $connection, string $id): array
+    {
+        return $this->check($this->api($connection)->withHeaders(['x-format-new' => 'true'])->get("/shipments/{$id}"))->json();
+    }
+
+    /**
+     * Envio do Mercado Livre → forma de envio, prazo de despacho, situação, rastreio e endereço.
+     *
+     * @return array{method: ?string, ship_by: ?Carbon, status: ?string, tracking: ?string, address: array}
+     */
+    private function shippingData(?array $shipment): array
+    {
+        if (! $shipment) {
+            return ['method' => null, 'ship_by' => null, 'status' => null, 'tracking' => null, 'address' => []];
+        }
+
+        $logistic = data_get($shipment, 'logistic.type') ?? data_get($shipment, 'logistic_type');
+        $limit = data_get($shipment, 'lead_time.estimated_handling_limit.date') ?? data_get($shipment, 'shipping_option.estimated_handling_limit.date');
+        $a = data_get($shipment, 'destination.shipping_address') ?? data_get($shipment, 'receiver_address') ?? [];
+        $state = data_get($a, 'state.id') ?? data_get($a, 'state.name');
+
+        return [
+            'method' => self::LOGISTICS[$logistic] ?? null,
+            'ship_by' => $limit ? Carbon::parse($limit)->setTimezone(config('app.timezone')) : null,
+            'status' => match ($shipment['status'] ?? null) { 'shipped' => 'shipped', 'delivered' => 'delivered', default => null },
+            'tracking' => $shipment['tracking_number'] ?? null,
+            'address' => array_filter([
+                'name' => data_get($shipment, 'destination.receiver_name') ?? ($a['receiver_name'] ?? null),
+                'street' => $a['street_name'] ?? null,
+                'number' => isset($a['street_number']) ? (string) $a['street_number'] : null,
+                'complement' => $a['comment'] ?? null,
+                'district' => data_get($a, 'neighborhood.name'),
+                'city' => data_get($a, 'city.name'),
+                'state' => $state ? Str::afterLast((string) $state, '-') : null,
+                'zip' => $a['zip_code'] ?? null,
+                'phone' => data_get($shipment, 'destination.receiver_phone') ?? ($a['receiver_phone'] ?? null),
+            ], fn ($v) => filled($v)),
+        ];
+    }
+
+    public function shippingLabels(ChannelConnection $connection, array $shipmentIds): array
+    {
+        // Um PDF com todas (o Mercado Livre aceita várias de uma vez; até 50 por chamada).
+        $ids = array_slice(array_values(array_unique($shipmentIds)), 0, 50);
+        $response = $this->check($this->api($connection)->accept('application/pdf')->get('/shipment_labels', ['shipment_ids' => implode(',', $ids), 'response_type' => 'pdf']));
+
+        return ['content' => $response->body(), 'mime' => 'application/pdf', 'extension' => 'pdf'];
+    }
+
+    public function listListings(ChannelConnection $connection, ?string $cursor): array
+    {
+        $search = $this->check($this->api($connection)->get("/users/{$connection->external_account_id}/items/search", array_filter([
+            'search_type' => 'scan', 'limit' => 100, 'scroll_id' => $cursor,
+        ])))->json();
+        $ids = $search['results'] ?? [];
+        if ($ids === []) {
+            return ['items' => [], 'next' => null];
+        }
+
+        $items = [];
+        foreach (array_chunk($ids, 20) as $chunk) {
+            $found = $this->check($this->api($connection)->get('/items', ['ids' => implode(',', $chunk), 'include_attributes' => 'all']))->json();
+            foreach ($found as $entry) {
+                if (($entry['code'] ?? 200) === 200 && isset($entry['body']['id'])) {
+                    $items[] = $this->externalListing($entry['body']);
+                }
+            }
+        }
+
+        return ['items' => $items, 'next' => $search['scroll_id'] ?? null];
+    }
+
+    public function channelStock(ChannelConnection $connection, Listing $listing): array
+    {
+        $item = $this->check($this->api($connection)->get("/items/{$listing->external_id}", ['include_attributes' => 'all']))->json();
+        if (! empty($item['variations'])) {
+            return collect($item['variations'])->mapWithKeys(fn ($v) => [(string) $v['id'] => (int) ($v['available_quantity'] ?? 0)])->all();
+        }
+
+        return [(string) $item['id'] => (int) ($item['available_quantity'] ?? 0)];
+    }
+
+    private function externalListing(array $item): ExternalListing
+    {
+        $variations = collect($item['variations'] ?? [])->map(fn ($v) => [
+            'id' => (string) $v['id'],
+            'sku' => $this->variationSku($v) ?: null,
+            'quantity' => (int) ($v['available_quantity'] ?? 0),
+            'options' => collect($v['attribute_combinations'] ?? [])->mapWithKeys(fn ($c) => [(string) ($c['name'] ?? $c['id']) => (string) ($c['value_name'] ?? '')])->filter()->all(),
+        ])->values()->all();
+
+        if ($variations === []) {
+            $sku = collect($item['attributes'] ?? [])->firstWhere('id', 'SELLER_SKU')['value_name'] ?? ($item['seller_custom_field'] ?? null);
+            $variations = [['id' => null, 'sku' => $sku ?: null, 'quantity' => (int) ($item['available_quantity'] ?? 0), 'options' => []]];
+        }
+
+        return new ExternalListing(
+            externalId: (string) $item['id'],
+            title: (string) ($item['title'] ?? ''),
+            priceCents: (int) round(((float) ($item['price'] ?? 0)) * 100),
+            status: match ($item['status'] ?? '') { 'active' => 'active', 'closed' => 'closed', default => 'paused' },
+            variations: $variations,
+            permalink: $item['permalink'] ?? null,
+            fulfillment: data_get($item, 'shipping.logistic_type') === 'fulfillment' ? 'full' : null,
+            category: $item['category_id'] ?? null,
         );
     }
 
@@ -289,14 +433,14 @@ class MercadoLivreConnector implements ChannelConnector
                 if ($exception instanceof ConnectionException) {
                     return true;
                 }
-                if (($exception->response?->status() ?? 0) === 401) {
+                if (($exception instanceof RequestException ? $exception->response->status() : 0) === 401) {
                     $this->refresh($connection);
                     $request->withToken($connection->access_token);
 
                     return true;
                 }
 
-                return ($exception->response?->status() ?? 0) >= 500 || ($exception->response?->status() ?? 0) === 429;
+                return ($exception instanceof RequestException ? $exception->response->status() : 0) >= 500 || ($exception instanceof RequestException ? $exception->response->status() : 0) === 429;
             }, throw: false);
     }
 

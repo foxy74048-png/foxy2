@@ -5,6 +5,9 @@
 
     @include('commerce.status')
 
+    @if ($toLink)
+        <div class="alert info" style="margin-bottom:16px;">{{ $toLink }} anúncio(s) trazido(s) do marketplace esperando para ligar a um produto. <a href="{{ route('commerce.listings.imports') }}">Ligar agora</a></div>
+    @endif
     @if ($connections->isEmpty())
         <div class="card"><div class="empty">Nenhum marketplace conectado. Comece em <a href="{{ route('commerce.channels') }}">Marketplaces</a>.</div></div>
     @else
@@ -41,7 +44,7 @@
                                 <td>{{ $l->connection->label() }}<div class="helper">{{ $l->external_id ?? '—' }}</div></td>
                                 <td>{{ $l->variants->count() }}</td>
                                 <td style="text-align:right;white-space:nowrap;">{{ $money($l->price_cents) }}</td>
-                                <td><span @class(['badge', 'success' => $l->status === 'active', 'danger' => $l->status === 'error'])>{{ $l->statusLabel() }}</span></td>
+                                <td><span @class(['badge', 'success' => $l->status === 'active', 'danger' => $l->status === 'error'])>{{ $l->statusLabel() }}</span>@if ($l->isFull()) <span class="badge">Full</span>@endif</td>
                                 <td style="text-align:right;white-space:nowrap;">
                                     <a class="button secondary" href="{{ route('commerce.listings.edit', $l) }}">Editar</a>
                                     @if (in_array($l->status, ['active', 'paused'], true))

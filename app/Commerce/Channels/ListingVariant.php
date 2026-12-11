@@ -16,7 +16,7 @@ class ListingVariant extends Model
 
     protected $table = 'commerce_listing_variants';
 
-    protected $fillable = ['listing_id', 'variant_id', 'external_variation_id', 'pushed_quantity'];
+    protected $fillable = ['listing_id', 'variant_id', 'external_variation_id', 'pushed_quantity', 'channel_quantity'];
 
     public function variant(): BelongsTo
     {

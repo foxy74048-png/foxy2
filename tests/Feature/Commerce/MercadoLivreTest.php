@@ -260,4 +260,85 @@ class MercadoLivreTest extends TestCase
         $this->assertSame('TG-2', $connection->refresh_token);
         Http::assertSent(fn (Request $r) => $r->url() === self::API.'/oauth/token' && $r['grant_type'] === 'refresh_token' && $r['refresh_token'] === 'TG-1');
     }
+
+    public function test_pedido_com_envio_traz_logistica_prazo_endereco_rastreio_e_cpf(): void
+    {
+        $order = $this->mlOrder(2000003, ['seller_sku' => 'CAM-P']) + ['shipping' => ['id' => 4400], 'pack_id' => 900];
+        $this->fakeMl([
+            self::API.'/orders/2000003/billing_info' => Http::response(['buyer' => ['billing_info' => ['identification' => ['type' => 'CPF', 'number' => '123.456.789-09']]]]),
+            self::API.'/orders/2000003' => Http::response($order),
+            self::API.'/shipments/4400' => Http::response([
+                'id' => 4400, 'order_id' => 2000003, 'status' => 'ready_to_ship', 'tracking_number' => null,
+                'logistic' => ['type' => 'cross_docking'],
+                'lead_time' => ['estimated_handling_limit' => ['date' => '2026-12-12T23:59:00.000-03:00']],
+                'destination' => ['receiver_name' => 'Carla Souza', 'receiver_phone' => '1199999', 'shipping_address' => [
+                    'street_name' => 'Rua A', 'street_number' => 10, 'comment' => 'ap 2', 'neighborhood' => ['name' => 'Centro'],
+                    'city' => ['name' => 'Campinas'], 'state' => ['id' => 'BR-SP'], 'zip_code' => '13000000']],
+            ]),
+        ]);
+        $this->connect();
+
+        $external = $this->inStore(fn () => app(MercadoLivreConnector::class)->fetchOrder(ChannelConnection::sole(), '/orders/2000003'));
+        $this->assertSame('coleta', $external->shippingMethod);
+        $this->assertSame('4400', $external->shipmentId);
+        $this->assertSame('2026-12-12 23:59', $external->shipBy->format('Y-m-d H:i'));
+        $this->assertSame(['name' => 'Carla Souza', 'street' => 'Rua A', 'number' => '10', 'complement' => 'ap 2', 'district' => 'Centro',
+            'city' => 'Campinas', 'state' => 'SP', 'zip' => '13000000', 'phone' => '1199999'], $external->address);
+        $this->assertSame('12345678909', $external->buyerDocument);
+        $this->assertSame('MLB999', $external->items[0]['listing_id']);
+        $this->assertSame('222', $external->items[0]['variation_id']);
+        $this->assertSame('900', $external->packId);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/shipments/4400') && $r->hasHeader('x-format-new', 'true'));
+
+        // Aviso de envio (tópico shipments) acha o pedido pelo envio.
+        $this->assertSame(['external_account_id' => '123', 'topic' => 'shipments', 'resource' => '/shipments/4400'],
+            app(MercadoLivreConnector::class)->parseNotification(\Illuminate\Http\Request::create('/', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], json_encode(['topic' => 'shipments', 'resource' => '/shipments/4400', 'user_id' => 123]))));
+        $viaShipment = $this->inStore(fn () => app(MercadoLivreConnector::class)->fetchOrder(ChannelConnection::sole(), '/shipments/4400'));
+        $this->assertSame('2000003', $viaShipment->externalId);
+    }
+
+    public function test_full_e_etiquetas_em_pdf(): void
+    {
+        $this->fakeMl([
+            self::API.'/shipment_labels*' => Http::response('%PDF-1.4 etiquetas', 200, ['Content-Type' => 'application/pdf']),
+        ]);
+        $this->connect();
+
+        $file = $this->inStore(fn () => app(MercadoLivreConnector::class)->shippingLabels(ChannelConnection::sole(), ['4400', '4401', '4400']));
+        $this->assertSame('%PDF-1.4 etiquetas', $file['content']);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/shipment_labels') && $r['shipment_ids'] === '4400,4401' && $r['response_type'] === 'pdf');
+    }
+
+    public function test_listar_anuncios_existentes_e_ler_o_saldo_no_ar(): void
+    {
+        $this->fakeMl([
+            self::API.'/users/123/items/search*' => Http::sequence()
+                ->push(['results' => ['MLB1', 'MLB2'], 'scroll_id' => 'SCROLL-1'])
+                ->push(['results' => [], 'scroll_id' => 'SCROLL-2']),
+            self::API.'/items?*' => Http::response([
+                ['code' => 200, 'body' => ['id' => 'MLB1', 'title' => 'Vestido', 'price' => 159.9, 'status' => 'active', 'permalink' => 'https://ml/1', 'category_id' => 'MLB1',
+                    'shipping' => ['logistic_type' => 'fulfillment'], 'variations' => [
+                        ['id' => 11, 'available_quantity' => 4, 'attribute_combinations' => [['id' => 'COLOR', 'name' => 'Cor', 'value_name' => 'Azul']],
+                            'attributes' => [['id' => 'SELLER_SKU', 'value_name' => 'VES-AZ']]],
+                    ]]],
+                ['code' => 200, 'body' => ['id' => 'MLB2', 'title' => 'Bolsa', 'price' => 99, 'status' => 'paused', 'available_quantity' => 2, 'seller_custom_field' => 'BOL-1', 'variations' => []]],
+            ]),
+            self::API.'/items/MLB1*' => Http::response(['id' => 'MLB1', 'variations' => [['id' => 11, 'available_quantity' => 3]]]),
+        ]);
+        $this->connect();
+        $connector = app(MercadoLivreConnector::class);
+
+        $page = $this->inStore(fn () => $connector->listListings(ChannelConnection::sole(), null));
+        $this->assertSame('SCROLL-1', $page['next']);
+        [$dress, $bag] = $page['items'];
+        $this->assertSame('full', $dress->fulfillment);
+        $this->assertSame(15990, $dress->priceCents);
+        $this->assertSame([['id' => '11', 'sku' => 'VES-AZ', 'quantity' => 4, 'options' => ['Cor' => 'Azul']]], $dress->variations);
+        $this->assertSame('paused', $bag->status);
+        $this->assertSame([['id' => null, 'sku' => 'BOL-1', 'quantity' => 2, 'options' => []]], $bag->variations);
+        $this->assertSame(['items' => [], 'next' => null], $this->inStore(fn () => $connector->listListings(ChannelConnection::sole(), 'SCROLL-1')));
+
+        $listing = new Listing(['external_id' => 'MLB1']);
+        $this->assertSame(['11' => 3], $this->inStore(fn () => $connector->channelStock(ChannelConnection::sole(), $listing)));
+    }
 }

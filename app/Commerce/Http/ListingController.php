@@ -56,6 +56,7 @@ class ListingController
             'connections' => ChannelConnection::where('status', '!=', 'disconnected')->get(),
             'filters' => $filters,
             'counts' => Listing::selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
+            'toLink' => \App\Commerce\Channels\ListingImport::where('state', 'pending')->count(),
         ]);
     }
 

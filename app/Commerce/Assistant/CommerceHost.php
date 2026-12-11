@@ -111,6 +111,11 @@ class CommerceHost
 
         ## Marketplaces e anúncios
         - **Conectar:** Marketplaces › Conectar Mercado Livre › entre com a sua conta do Mercado Livre e autorize.
+        - **Já tenho anúncios no marketplace:** Marketplaces › "Trazer anúncios do …". Escolha qual estoque vale: o que está no ar (o Foxy iguala; bom na primeira vez) ou o do Foxy (vai para o anúncio). Anúncio com o mesmo SKU do Foxy se liga sozinho; os outros ficam em Anúncios › Para ligar: "Ligar" a um produto (as variações se acham pelo SKU ou pelos valores, ex.: P / Azul), "Criar produto com este anúncio" (grade, SKU e estoque do anúncio) ou "Ignorar".
+        - **Margem de segurança e máximo:** Marketplaces › em cada conta. Margem 1 mostra 1 a menos que o disponível (evita vender o último em dois canais); Máximo limita o que aparece.
+        - **Full:** anúncio no Full mostra a etiqueta "Full"; o estoque é o do armazém do marketplace (o Foxy só lê) e a venda do Full não baixa o estoque da loja.
+        - **Conferência do saldo:** a cada 10 minutos o Foxy lê no marketplace o saldo dos anúncios e corrige o que estiver diferente.
+        - **Envio dos pedidos do marketplace:** a forma de envio, o prazo, o endereço e a etiqueta vêm do canal; quando o canal marca enviado ou entregue, o pedido anda sozinho.
         - **Anunciar:** abra o produto › Anunciar (ou Anúncios › Novo anúncio) › conta, título (no Mercado Livre até 60 caracteres), preço no canal e variantes › Salvar e publicar.
         - **Categoria:** em branco, o Mercado Livre sugere pelo título.
         - **Atributos que a categoria exige** (gênero, tabela de medidas...): no anúncio, um por linha, "CÓDIGO=valor" (ex.: GENDER=Feminino, SIZE_GRID_ID=123456). LISTING_TYPE=gold_pro publica como Premium (padrão: Clássico).

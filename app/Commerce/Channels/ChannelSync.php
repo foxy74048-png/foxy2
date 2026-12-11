@@ -37,7 +37,7 @@ class ChannelSync
         $listing->loadMissing('connection', 'variants.variant');
         $available = $this->stock->availability($listing->variants->pluck('variant'));
         $variants = $listing->variants->mapWithKeys(fn (ListingVariant $lv) => [$lv->variant_id => [
-            'sku' => $lv->variant->sku, 'options' => $lv->variant->options, 'quantity' => max(0, $available[$lv->variant_id] ?? 0), 'price_cents' => $listing->price_cents,
+            'sku' => $lv->variant->sku, 'options' => $lv->variant->options, 'quantity' => self::quantityFor($listing->connection, $available[$lv->variant_id] ?? 0), 'price_cents' => $listing->price_cents,
         ]])->all();
 
         try {
@@ -71,7 +71,7 @@ class ChannelSync
     /** Manda ao canal o disponível de cada variação do anúncio, só o que mudou desde o último envio. */
     public function pushStock(Listing $listing): void
     {
-        if ($listing->status !== 'active') {
+        if ($listing->status !== 'active' || $listing->isFull()) {
             return;
         }
 
@@ -79,7 +79,7 @@ class ChannelSync
         $available = $this->stock->availability($listing->variants->pluck('variant'));
         $changed = [];
         foreach ($listing->variants as $lv) {
-            $quantity = max(0, $available[$lv->variant_id] ?? 0);
+            $quantity = self::quantityFor($listing->connection, $available[$lv->variant_id] ?? 0);
             if ($lv->pushed_quantity !== $quantity) {
                 $changed[$lv->id] = [$lv->external_variation_id ?? $listing->external_id, $quantity];
             }
@@ -98,6 +98,21 @@ class ChannelSync
     }
 
     /**
+     * Quanto mostrar no canal: o disponível menos a margem de segurança da conta, até o máximo da conta
+     * (settings.stock_buffer / settings.stock_max). Nunca negativo.
+     */
+    public static function quantityFor(ChannelConnection $connection, int $available): int
+    {
+        $settings = $connection->settings ?? [];
+        $quantity = $available - max(0, (int) ($settings['stock_buffer'] ?? 0));
+        if (isset($settings['stock_max']) && $settings['stock_max'] !== null && $settings['stock_max'] !== '') {
+            $quantity = min($quantity, max(0, (int) $settings['stock_max']));
+        }
+
+        return max(0, $quantity);
+    }
+
+    /**
      * Traz um pedido do canal para a fila do Foxy (idempotente pelo id no canal). Pedido cancelado no canal
      * cancela aqui e devolve o estoque.
      */
@@ -109,7 +124,10 @@ class ChannelSync
         if ($existing) {
             if ($external->status === 'canceled' && $existing->status !== 'canceled') {
                 $this->orders->cancel($existing, 'cancelado no '.$connection->label());
+
+                return $existing;
             }
+            $this->mirrorShipping($existing, $external, $connection);
 
             return $existing;
         }
@@ -119,7 +137,7 @@ class ChannelSync
 
         $items = [];
         foreach ($external->items as $item) {
-            $variant = Variant::where('sku', Str::upper($item['sku']))->first()
+            $variant = $this->linkedVariant($connection, $item) ?? Variant::where('sku', Str::upper($item['sku']))->first()
                 ?? throw new ChannelError("O pedido {$external->externalId} do {$connection->label()} tem o SKU {$item['sku']}, que não existe no Foxy. Cadastre o SKU (ou corrija no anúncio) e o pedido entra na próxima conferência.");
             $items[] = ['variant' => $variant, 'quantity' => $item['quantity'], 'unit_price_cents' => $item['unit_price_cents']];
         }
@@ -127,10 +145,12 @@ class ChannelSync
         $customerId = null;
         if ($external->buyerName) {
             $customerId = ($external->buyerEmail ? Customer::where('email', $external->buyerEmail)->value('id') : null)
-                ?? Customer::create(['name' => $external->buyerName, 'email' => $external->buyerEmail, 'city' => $external->city, 'state' => $external->state])->id;
+                ?? ($external->buyerDocument ? Customer::where('document', $external->buyerDocument)->value('id') : null)
+                ?? Customer::create(['name' => $external->buyerName, 'email' => $external->buyerEmail, 'city' => $external->city ?? ($external->address['city'] ?? null),
+                    'state' => $external->state ?? ($external->address['state'] ?? null), 'document' => $external->buyerDocument, 'phone' => $external->address['phone'] ?? null])->id;
         }
 
-        return $this->orders->place([
+        $order = $this->orders->place([
             'channel' => $connection->channel,
             'external_id' => $external->externalId,
             'customer_id' => $customerId,
@@ -140,7 +160,55 @@ class ChannelSync
             'fee_cents' => $external->feeCents,
             'shipping_cents' => $external->shippingCents,
             'placed_at' => $external->placedAt,
+            'connection_id' => $connection->id,
+            'shipping_method' => $external->shippingMethod,
+            'ship_by' => $external->shipBy,
+            'shipping_address' => $external->address,
+            'external_shipment_id' => $external->shipmentId,
         ]);
+        $this->mirrorShipping($order, $external, $connection);
+
+        return $order;
+    }
+
+    /**
+     * O canal manda no envio dos pedidos dele: enviado lá = enviado aqui (com o rastreio), entregue = concluído.
+     * Também completa prazo, envio e endereço que chegaram depois.
+     */
+    private function mirrorShipping(Order $order, ExternalOrder $external, ChannelConnection $connection): void
+    {
+        $fill = array_filter([
+            'external_shipment_id' => $order->external_shipment_id ? null : $external->shipmentId,
+            'ship_by' => $external->shipBy && ! $order->ship_by?->equalTo($external->shipBy) ? $external->shipBy : null,
+            'shipping_method' => $order->shipping_method || $external->shippingMethod === 'full' ? null : $external->shippingMethod,
+            'shipping_address' => $order->shipping_address ? null : ($external->address ?: null),
+            'connection_id' => $order->connection_id ? null : $connection->id,
+        ]);
+        if ($fill) {
+            $order->update($fill);
+        }
+
+        if (in_array($external->shippingStatus, ['shipped', 'delivered'], true) && in_array($order->status, ['paid', 'in_fulfillment'], true)) {
+            $this->orders->advance($order, 'shipped', $external->trackingCode);
+        } elseif ($external->trackingCode && ! $order->tracking_code && $order->status !== 'canceled') {
+            $order->update(['tracking_code' => $external->trackingCode]);
+        }
+        if ($external->shippingStatus === 'delivered' && $order->status === 'shipped') {
+            $this->orders->advance($order, 'completed');
+        }
+    }
+
+    /** Variante pelo anúncio ligado no Foxy (id do anúncio e da variação no canal), quando o conector informa. */
+    private function linkedVariant(ChannelConnection $connection, array $item): ?Variant
+    {
+        if (blank($item['listing_id'] ?? null)) {
+            return null;
+        }
+
+        return ListingVariant::with('variant')
+            ->whereHas('listing', fn ($q) => $q->where('connection_id', $connection->id)->where('external_id', (string) $item['listing_id']))
+            ->when(filled($item['variation_id'] ?? null), fn ($q) => $q->where('external_variation_id', (string) $item['variation_id']))
+            ->first()?->variant;
     }
 
     /** Processa um aviso da caixa de entrada. Erro: guarda e tenta de novo na conferência. */
@@ -155,7 +223,7 @@ class ChannelSync
 
         try {
             $this->as($connection->organization_id, 'canal', function () use ($connection, $item) {
-                if (str_contains($item->topic, 'order')) {
+                if (str_contains($item->topic, 'order') || str_contains($item->topic, 'shipment')) {
                     $this->importOrder(ChannelConnection::findOrFail($connection->id), $item->resource);
                 }
             });
@@ -184,10 +252,59 @@ class ChannelSync
                 $this->importOrder($connection, $resource);
             }
             $this->importInvoices($connection);
+            rescue(fn () => $this->checkStock($connection), 0); // conferir saldo nunca atrapalha a busca de pedidos
             $connection->update(['last_synced_at' => now(), 'status' => 'active', 'last_error' => null]);
         } catch (ChannelError $e) {
             $connection->attention($e->getMessage());
         }
+    }
+
+    /**
+     * Conferência do saldo no ar: lê no canal os anúncios há mais tempo sem conferir e, onde o canal mostra
+     * outro número (venda por fora, edição manual lá, aviso perdido), manda de novo o saldo do Foxy.
+     * No Full só lê (é o estoque do armazém do canal). Devolve quantas variações foram corrigidas.
+     */
+    public function checkStock(ChannelConnection $connection, int $limit = 30): int
+    {
+        $connector = Channels::connector($connection->channel);
+        if (! $connector instanceof ImportsListings) {
+            return 0;
+        }
+
+        $fixed = 0;
+        $listings = Listing::with('variants.variant', 'connection')->where('connection_id', $connection->id)->where('status', 'active')->whereNotNull('external_id')
+            ->orderByRaw('case when synced_at is null then 0 else 1 end')->orderBy('synced_at')->limit($limit)->get();
+        foreach ($listings as $listing) {
+            try {
+                $live = $connector->channelStock($connection, $listing);
+            } catch (ChannelError $e) {
+                $listing->update(['last_error' => $e->getMessage()]);
+
+                continue;
+            }
+            $available = $listing->isFull() ? [] : $this->stock->availability($listing->variants->pluck('variant'));
+            foreach ($listing->variants as $lv) {
+                $key = $lv->external_variation_id ?? $listing->external_id;
+                if (! array_key_exists($key, $live)) {
+                    continue;
+                }
+                $changes = ['channel_quantity' => (int) $live[$key]];
+                if (! $listing->isFull() && (int) $live[$key] !== self::quantityFor($connection, $available[$lv->variant_id] ?? 0)) {
+                    $changes['pushed_quantity'] = (int) $live[$key]; // o próximo envio manda o certo
+                    $fixed++;
+                }
+                $lv->update($changes);
+            }
+            $listing->update(['synced_at' => now()]);
+            $this->pushStock($listing->fresh(['variants.variant', 'connection']));
+        }
+
+        if ($fixed > 0) {
+            Audit::record('commerce.channel.stock_fixed', subject: $connection, metadata: ['variations' => $fixed]);
+        }
+        $connection->update(['settings' => array_merge($connection->settings ?? [], ['stock_check' => ['at' => now()->toIso8601String(), 'fixed' => $fixed]])]);
+
+        return $fixed;
     }
 
     /** Busca no canal as notas dos pedidos vendidos nos últimos 30 dias que ainda estão sem nota. */

@@ -23,7 +23,7 @@ class Listing extends Model
 
     protected $table = 'commerce_listings';
 
-    protected $fillable = ['connection_id', 'product_id', 'external_id', 'title', 'price_cents', 'external_category', 'attributes', 'status', 'last_error', 'synced_at'];
+    protected $fillable = ['connection_id', 'product_id', 'external_id', 'title', 'price_cents', 'external_category', 'attributes', 'status', 'last_error', 'synced_at', 'fulfillment', 'permalink'];
 
     protected function casts(): array
     {
@@ -43,6 +43,12 @@ class Listing extends Model
     public function variants(): HasMany
     {
         return $this->hasMany(ListingVariant::class);
+    }
+
+    /** No Full o estoque é o do armazém do canal: o Foxy só lê, não envia saldo. */
+    public function isFull(): bool
+    {
+        return $this->fulfillment === 'full';
     }
 
     public function statusLabel(): string

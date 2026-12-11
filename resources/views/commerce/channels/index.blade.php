@@ -21,6 +21,28 @@
                         <span @class(['badge', 'success' => $c->isActive(), 'danger' => ! $c->isActive()])>{{ \App\Commerce\Channels\ChannelConnection::STATUSES[$c->status] ?? $c->status }}</span>
                         <div class="helper">{{ $c->listings_count }} anúncio(s) · última conferência {{ $c->last_synced_at?->diffForHumans() ?? 'ainda não' }}</div>
                         @if ($c->last_error)<div class="alert error" style="margin-top:8px;font-size:.85rem;">{{ $c->last_error }}</div>@endif
+                        @php($s = $c->settings ?? [])
+                        @if (! empty($s['stock_check']['at']))<div class="helper">Saldo no ar conferido {{ \Illuminate\Support\Carbon::parse($s['stock_check']['at'])->diffForHumans() }}{{ ($s['stock_check']['fixed'] ?? 0) ? ' · '.$s['stock_check']['fixed'].' variação(ões) corrigida(s)' : ' · tudo igual' }}.</div>@endif
+                        @if ($c->isActive())
+                            <form method="POST" action="{{ route('commerce.channels.stock', $c) }}" class="form-grid" style="margin-top:8px;align-items:end;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));">
+                                @csrf
+                                <div><label for="buffer-{{ $c->id }}">Margem de segurança</label><input id="buffer-{{ $c->id }}" name="stock_buffer" type="number" min="0" value="{{ $s['stock_buffer'] ?? 0 }}"></div>
+                                <div><label for="max-{{ $c->id }}">Máximo no canal</label><input id="max-{{ $c->id }}" name="stock_max" type="number" min="0" value="{{ $s['stock_max'] ?? '' }}" placeholder="sem máximo"></div>
+                                <div><button type="submit" class="secondary">Salvar regra</button></div>
+                            </form>
+                            <div class="helper">Margem 1 = mostra 1 a menos que o disponível (protege de vender o último em dois canais). Máximo = nunca mostra mais que isso.</div>
+                            @if (\App\Commerce\Channels\Channels::available($key) && \App\Commerce\Channels\Channels::connector($key) instanceof \App\Commerce\Channels\ImportsListings)
+                                <form method="POST" action="{{ route('commerce.channels.import', $c) }}" style="margin-top:10px;border-top:1px dashed var(--border);padding-top:10px;">
+                                    @csrf
+                                    <strong>Trazer os anúncios que já existem</strong>
+                                    <div class="helper">Os que têm o mesmo SKU do Foxy se ligam sozinhos; os outros vão para "Anúncios › Para ligar".</div>
+                                    <label style="display:flex;gap:6px;align-items:center;font-weight:400;"><input type="radio" name="stock_source" value="canal" style="width:auto;" @checked(! $hasStock)> Usar o estoque que está no ar (o Foxy iguala; bom na primeira vez)</label>
+                                    <label style="display:flex;gap:6px;align-items:center;font-weight:400;"><input type="radio" name="stock_source" value="foxy" style="width:auto;" @checked($hasStock)> Usar o estoque do Foxy (vai para o anúncio)</label>
+                                    <button type="submit" class="secondary" style="margin-top:6px;">Trazer anúncios do {{ $channel['label'] }}</button>
+                                    @if (! empty($s['listing_import']['at']))<div class="helper">Última vez {{ \Illuminate\Support\Carbon::parse($s['listing_import']['at'])->diffForHumans() }}@isset($s['listing_import']['linked']): {{ $s['listing_import']['linked'] }} ligado(s), {{ $s['listing_import']['pending'] }} para ligar.@endisset @if (! empty($s['listing_import']['error']))<span style="color:var(--danger-text);">{{ $s['listing_import']['error'] }}</span>@endif</div>@endif
+                                </form>
+                            @endif
+                        @endif
                         <form method="POST" action="{{ route('commerce.channels.disconnect', $c) }}" style="margin-top:8px;" onsubmit="return confirm('Desconectar esta conta? Os anúncios ficam pausados no Foxy.');">
                             @csrf<button type="submit" class="secondary">Desconectar</button>
                         </form>

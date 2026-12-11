@@ -8,6 +8,7 @@ use App\Commerce\Channels\ChannelError;
 use App\Commerce\Channels\Channels;
 use App\Commerce\Channels\InboxItem;
 use App\Commerce\Channels\ProcessInboxItem;
+use App\Commerce\Channels\PushListingStock;
 use App\Platform\Audit\Audit;
 use App\Platform\Context\ExecutionContext;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +28,8 @@ class ChannelController
             'channels' => Channels::all(),
             'connections' => ChannelConnection::withCount('listings')->orderBy('channel')->get()->groupBy('channel'),
             'limit' => Plans::limit(ExecutionContext::current()->organization, 'channels'),
+            // Loja que já controla estoque no Foxy: por padrão vale o do Foxy ao trazer anúncios.
+            'hasStock' => \App\Commerce\Inventory\StockLevel::where('on_hand', '>', 0)->exists(),
         ]);
     }
 
@@ -79,6 +82,25 @@ class ChannelController
         Audit::record('commerce.channel.connected', subject: $connection, metadata: ['channel' => $channel]);
 
         return redirect()->route('commerce.channels')->with('status', $connection->label().' conectado: '.($connection->name ?? $connection->external_account_id).'.');
+    }
+
+    /** Margem de segurança e máximo por conta: quanto do estoque aparece no canal. */
+    public function stockRules(Request $request, ChannelConnection $connection): RedirectResponse
+    {
+        $data = $request->validate([
+            'stock_buffer' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'stock_max' => ['nullable', 'integer', 'min:0', 'max:100000'],
+        ], [], ['stock_buffer' => 'margem de segurança', 'stock_max' => 'máximo no canal']);
+
+        $connection->update(['settings' => array_merge($connection->settings ?? [], [
+            'stock_buffer' => (int) ($data['stock_buffer'] ?? 0),
+            'stock_max' => isset($data['stock_max']) ? (int) $data['stock_max'] : null,
+        ])]);
+        Audit::record('commerce.channel.stock_rules', subject: $connection, metadata: $data);
+        $connection->listings()->where('status', 'active')->pluck('id')
+            ->each(fn ($id) => PushListingStock::dispatch($connection->organization_id, $id));
+
+        return back()->with('status', 'Regra de estoque do '.$connection->label().' salva. Os anúncios vão ser atualizados.');
     }
 
     public function disconnect(ChannelConnection $connection): RedirectResponse
