@@ -22,14 +22,24 @@
             <input type="hidden" name="product_id" value="{{ $product->id }}">
             <div class="card form-grid">
                 <div style="grid-column: 1 / -1;"><h3 style="margin:0;">Anúncio de {{ $product->name }}</h3></div>
-                <div>
-                    <label for="connection_id">Onde anunciar</label>
-                    <select id="connection_id" name="connection_id">@foreach ($connections as $c)<option value="{{ $c->id }}" @selected(old('connection_id') === $c->id)>{{ $c->label() }} · {{ $c->name }} (até {{ config("commerce.channels.{$c->channel}.title_max") }} caracteres no título)</option>@endforeach</select>
-                </div>
-                <div>
-                    <label for="price">Preço no canal (R$)</label>
-                    <input id="price" name="price" value="{{ old('price', \App\Commerce\Catalog\Money::input($product->variants->first()?->price_cents)) }}" inputmode="decimal" required>
-                    <div class="helper">Dica: no marketplace, some a taxa do canal ao preço da loja.</div>
+                <div style="grid-column: 1 / -1;">
+                    <label>Onde anunciar (marque uma ou mais contas)</label>
+                    @php($base = (int) $product->variants->where('status', 'active')->max('price_cents'))
+                    <div class="table-wrap"><table>
+                        <thead><tr><th style="width:40px;"></th><th>Conta</th><th>Título até</th><th>Preço no canal (R$)</th></tr></thead>
+                        <tbody>
+                            @foreach ($connections as $c)
+                                @php($suggested = \App\Commerce\Channels\ChannelSync::priceFor($c, $base))
+                                <tr>
+                                    <td><input type="checkbox" name="connection_ids[]" value="{{ $c->id }}" style="width:auto;" @checked(in_array($c->id, old('connection_ids', $connections->count() === 1 ? [$c->id] : []), true)) aria-label="Anunciar em {{ $c->label() }} {{ $c->name }}"></td>
+                                    <td>{{ $c->label() }} · {{ $c->name }}</td>
+                                    <td>{{ config("commerce.channels.{$c->channel}.title_max") }} caracteres</td>
+                                    <td><input name="prices[{{ $c->id }}]" value="{{ old('prices.'.$c->id, \App\Commerce\Catalog\Money::input($suggested)) }}" inputmode="decimal" style="max-width:140px;" aria-label="Preço no {{ $c->label() }}"></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table></div>
+                    <div class="helper">Preço da loja: {{ \App\Commerce\Catalog\Money::format($base) }}. O sugerido de cada conta usa a regra de preço dela (Marketplaces › acréscimo % e valor fixo). O título é cortado no limite de cada canal.</div>
                 </div>
                 <div style="grid-column: 1 / -1;">
                     <label for="title">Título</label>

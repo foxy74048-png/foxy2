@@ -113,6 +113,18 @@ class ChannelSync
     }
 
     /**
+     * Preço sugerido no canal a partir do preço da loja: + acréscimo % e + valor fixo da conta
+     * (settings.price_markup_percent / settings.price_add_cents), para cobrir a taxa de cada marketplace.
+     */
+    public static function priceFor(ChannelConnection $connection, int $baseCents): int
+    {
+        $settings = $connection->settings ?? [];
+        $price = (int) round($baseCents * (1 + max(0, (float) ($settings['price_markup_percent'] ?? 0)) / 100)) + max(0, (int) ($settings['price_add_cents'] ?? 0));
+
+        return max(1, $price);
+    }
+
+    /**
      * Traz um pedido do canal para a fila do Foxy (idempotente pelo id no canal). Pedido cancelado no canal
      * cancela aqui e devolve o estoque.
      */

@@ -285,4 +285,29 @@ class ChannelHubTest extends TestCase
         $this->actingAs($other)->post($this->url("/app/anuncios/para-ligar/{$import->id}/ignorar"))->assertNotFound();
         $this->actingAs($other)->post($this->url("/app/canais/conexoes/{$this->connection->id}/estoque"), ['stock_buffer' => 1])->assertNotFound();
     }
+
+    public function test_anunciar_em_varias_contas_com_preco_por_canal_e_titulo_no_limite(): void
+    {
+        $shopee = $this->inStore(fn () => ChannelConnection::create(['channel' => 'shopee', 'external_account_id' => 'loja-9', 'name' => 'ana.shopee', 'access_token' => 't']));
+        $this->actingAs($this->owner)->post($this->url("/app/canais/conexoes/{$this->connection->id}/estoque"), ['price_markup_percent' => '15', 'price_add' => '6,00']);
+        $product = $this->v['CAM-P']->product_id;
+
+        $this->get($this->url('/app/anuncios/novo?produto='.$product))->assertOk()->assertSee('98,00')->assertSee('80,00'); // 80 × 1,15 + 6 no ML; Shopee sem regra
+        $title = 'Camiseta Básica de Algodão Penteado Fio 30 Masculina Gola Redonda Confortável';
+        $this->post($this->url('/app/anuncios'), [
+            'product_id' => $product, 'title' => $title, 'connection_ids' => [$this->connection->id, $shopee->id],
+            'prices' => [$this->connection->id => '', $shopee->id => '84,90'], 'variants' => [$this->v['CAM-P']->id, $this->v['CAM-M']->id], 'publish' => '1',
+        ])->assertRedirect($this->url('/app/anuncios'))->assertSessionHas('status');
+
+        $listings = $this->inStore(fn () => Listing::with('variants')->get()->keyBy('connection_id'));
+        $this->assertCount(2, $listings);
+        $this->assertSame(9800, $listings[$this->connection->id]->price_cents);
+        $this->assertSame(8490, $listings[$shopee->id]->price_cents);
+        $this->assertSame('Camiseta Básica de Algodão Penteado Fio 30 Masculina Gola', $listings[$this->connection->id]->title); // 60 do ML
+        $this->assertSame($title, $listings[$shopee->id]->title);
+        $this->assertSame('active', $listings[$shopee->id]->status);
+        $this->assertCount(2, $this->market->published);
+
+        $this->post($this->url('/app/anuncios'), ['product_id' => $product, 'title' => 'X', 'connection_ids' => [], 'variants' => [$this->v['CAM-P']->id]])->assertSessionHasErrors();
+    }
 }

@@ -28,9 +28,11 @@
                                 @csrf
                                 <div><label for="buffer-{{ $c->id }}">Margem de segurança</label><input id="buffer-{{ $c->id }}" name="stock_buffer" type="number" min="0" value="{{ $s['stock_buffer'] ?? 0 }}"></div>
                                 <div><label for="max-{{ $c->id }}">Máximo no canal</label><input id="max-{{ $c->id }}" name="stock_max" type="number" min="0" value="{{ $s['stock_max'] ?? '' }}" placeholder="sem máximo"></div>
+                                <div><label for="markup-{{ $c->id }}">Acréscimo no preço (%)</label><input id="markup-{{ $c->id }}" name="price_markup_percent" inputmode="decimal" value="{{ $s['price_markup_percent'] ?? 0 }}"></div>
+                                <div><label for="add-{{ $c->id }}">+ valor fixo (R$)</label><input id="add-{{ $c->id }}" name="price_add" inputmode="decimal" value="{{ \App\Commerce\Catalog\Money::input($s['price_add_cents'] ?? 0) }}"></div>
                                 <div><button type="submit" class="secondary">Salvar regra</button></div>
                             </form>
-                            <div class="helper">Margem 1 = mostra 1 a menos que o disponível (protege de vender o último em dois canais). Máximo = nunca mostra mais que isso.</div>
+                            <div class="helper">Margem 1 = mostra 1 a menos que o disponível (protege de vender o último em dois canais). Máximo = nunca mostra mais que isso. Acréscimo e valor fixo sugerem o preço dos anúncios novos (ex.: 15% + R$ 6,00 para cobrir a taxa do canal).</div>
                             @if (\App\Commerce\Channels\Channels::available($key) && \App\Commerce\Channels\Channels::connector($key) instanceof \App\Commerce\Channels\ImportsListings)
                                 <form method="POST" action="{{ route('commerce.channels.import', $c) }}" style="margin-top:10px;border-top:1px dashed var(--border);padding-top:10px;">
                                     @csrf

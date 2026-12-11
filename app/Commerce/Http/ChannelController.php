@@ -90,17 +90,21 @@ class ChannelController
         $data = $request->validate([
             'stock_buffer' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'stock_max' => ['nullable', 'integer', 'min:0', 'max:100000'],
-        ], [], ['stock_buffer' => 'margem de segurança', 'stock_max' => 'máximo no canal']);
+            'price_markup_percent' => ['nullable', 'numeric', 'min:0', 'max:300'],
+            'price_add' => ['nullable', 'string', 'max:20'],
+        ], [], ['stock_buffer' => 'margem de segurança', 'stock_max' => 'máximo no canal', 'price_markup_percent' => 'acréscimo no preço', 'price_add' => 'valor fixo']);
 
         $connection->update(['settings' => array_merge($connection->settings ?? [], [
             'stock_buffer' => (int) ($data['stock_buffer'] ?? 0),
             'stock_max' => isset($data['stock_max']) ? (int) $data['stock_max'] : null,
+            'price_markup_percent' => (float) str_replace(',', '.', (string) ($data['price_markup_percent'] ?? 0)),
+            'price_add_cents' => \App\Commerce\Catalog\Money::toCents($data['price_add'] ?? null) ?? 0,
         ])]);
         Audit::record('commerce.channel.stock_rules', subject: $connection, metadata: $data);
         $connection->listings()->where('status', 'active')->pluck('id')
             ->each(fn ($id) => PushListingStock::dispatch($connection->organization_id, $id));
 
-        return back()->with('status', 'Regra de estoque do '.$connection->label().' salva. Os anúncios vão ser atualizados.');
+        return back()->with('status', 'Regras do '.$connection->label().' salvas. O estoque dos anúncios vai ser atualizado; a regra de preço vale para os anúncios novos.');
     }
 
     public function disconnect(ChannelConnection $connection): RedirectResponse

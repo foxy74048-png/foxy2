@@ -117,6 +117,8 @@ class CommerceHost
         - **Conectar:** Marketplaces › Conectar Mercado Livre › entre com a sua conta do Mercado Livre e autorize.
         - **Já tenho anúncios no marketplace:** Marketplaces › "Trazer anúncios do …". Escolha qual estoque vale: o que está no ar (o Foxy iguala; bom na primeira vez) ou o do Foxy (vai para o anúncio). Anúncio com o mesmo SKU do Foxy se liga sozinho; os outros ficam em Anúncios › Para ligar: "Ligar" a um produto (as variações se acham pelo SKU ou pelos valores, ex.: P / Azul), "Criar produto com este anúncio" (grade, SKU e estoque do anúncio) ou "Ignorar".
         - **Margem de segurança e máximo:** Marketplaces › em cada conta. Margem 1 mostra 1 a menos que o disponível (evita vender o último em dois canais); Máximo limita o que aparece.
+        - **Preço por canal:** Marketplaces › em cada conta, "Acréscimo no preço (%)" e "+ valor fixo" (ex.: 15% + R$ 6 para cobrir a taxa). Vale como sugestão ao criar anúncio.
+        - **Anunciar em vários canais de uma vez:** Anúncios › Novo › marque as contas (Mercado Livre, Shopee...) e confira o preço de cada uma; o título é cortado no limite de cada canal.
         - **Full:** anúncio no Full mostra a etiqueta "Full"; o estoque é o do armazém do marketplace (o Foxy só lê) e a venda do Full não baixa o estoque da loja.
         - **Conferência do saldo:** a cada 10 minutos o Foxy lê no marketplace o saldo dos anúncios e corrige o que estiver diferente.
         - **Envio dos pedidos do marketplace:** a forma de envio, o prazo, o endereço e a etiqueta vêm do canal; quando o canal marca enviado ou entregue, o pedido anda sozinho.

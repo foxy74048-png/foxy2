@@ -72,21 +72,33 @@ class ListingController
         ]);
     }
 
+    /**
+     * Um anúncio por conta marcada (connection_ids[]; connection_id vale para uma só), com o preço de cada canal
+     * (prices[conta], ou o sugerido pela regra da conta) e o título cortado no limite de cada canal.
+     */
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
-        $connection = ChannelConnection::where('status', 'active')->findOrFail($data['connection_id']);
+        $ids = array_values(array_filter((array) ($data['connection_ids'] ?? [$data['connection_id'] ?? null])));
+        $connections = ChannelConnection::where('status', 'active')->whereIn('id', $ids)->get();
+        if ($connections->isEmpty()) {
+            throw ValidationException::withMessages(['connection_id' => 'Escolha pelo menos uma conta de marketplace.']);
+        }
         $product = Product::where('status', 'active')->findOrFail($data['product_id']);
         $variantIds = $product->variants()->where('status', 'active')->whereIn('id', $data['variants'] ?? [])->pluck('id');
         if ($variantIds->isEmpty()) {
             throw ValidationException::withMessages(['variants' => 'Escolha pelo menos uma variante para o anúncio.']);
         }
-        $this->guardTitle($data['title'], $connection->channel);
+        if ($connections->count() === 1) {
+            $this->guardTitle($data['title'], $connections->first()->channel);
+        }
 
-        $listing = DB::transaction(function () use ($data, $connection, $product, $variantIds) {
+        $listings = DB::transaction(fn () => $connections->map(function (ChannelConnection $connection) use ($data, $product, $variantIds, $request, $connections) {
+            $price = filled($request->input('prices.'.$connection->id)) ? $this->price((string) $request->input('prices.'.$connection->id)) : null;
             $listing = Listing::create([
-                'connection_id' => $connection->id, 'product_id' => $product->id, 'title' => $data['title'],
-                'price_cents' => $data['price_cents'], 'external_category' => $data['external_category'] ?? null, 'status' => 'draft',
+                'connection_id' => $connection->id, 'product_id' => $product->id, 'title' => self::fitTitle($data['title'], $connection->channel),
+                'price_cents' => $price ?? ($data['price_cents'] ?? ChannelSync::priceFor($connection, (int) $product->variants()->whereIn('id', $variantIds)->max('price_cents'))),
+                'external_category' => $connections->count() === 1 ? ($data['external_category'] ?? null) : null, 'status' => 'draft',
                 'attributes' => self::parseAttributes($data['channel_attributes'] ?? null),
             ]);
             foreach ($variantIds as $id) {
@@ -95,13 +107,34 @@ class ListingController
             Audit::record('commerce.listing.created', subject: $listing);
 
             return $listing;
-        });
+        }));
 
+        if ($listings->count() === 1) {
+            return $request->boolean('publish') ? $this->publish($listings->first())
+                : redirect()->route('commerce.listings.edit', $listings->first())->with('status', 'Anúncio salvo como rascunho.');
+        }
         if ($request->boolean('publish')) {
-            return $this->publish($listing);
+            foreach ($listings as $listing) {
+                $listing->update(['status' => 'publishing', 'last_error' => null]);
+                PublishListing::dispatch(ExecutionContext::current()->organization->getKey(), $listing->id);
+            }
         }
 
-        return redirect()->route('commerce.listings.edit', $listing)->with('status', 'Anúncio salvo como rascunho.');
+        return redirect()->route('commerce.listings')->with('status', $listings->count().' anúncios '.($request->boolean('publish') ? 'sendo publicados' : 'salvos como rascunho').': '
+            .$listings->map(fn (Listing $l) => $l->connection->label())->implode(', ').'.');
+    }
+
+    /** Título no limite do canal: corta na última palavra inteira. */
+    public static function fitTitle(string $title, string $channel): string
+    {
+        $max = (int) config("commerce.channels.{$channel}.title_max", 255);
+        if (mb_strlen($title) <= $max) {
+            return $title;
+        }
+        $cut = mb_substr($title, 0, $max);
+        $space = mb_strrpos($cut, ' ');
+
+        return rtrim($space > $max / 2 ? mb_substr($cut, 0, $space) : $cut);
     }
 
     public function edit(Listing $listing): View
@@ -178,16 +211,20 @@ class ListingController
     private function validated(Request $request): array
     {
         $data = $request->validate([
-            'connection_id' => ['required', 'string', 'max:30'],
+            'connection_id' => ['required_without:connection_ids', 'nullable', 'string', 'max:30'],
+            'connection_ids' => ['nullable', 'array', 'max:20'],
+            'connection_ids.*' => ['string', 'max:30'],
+            'prices' => ['nullable', 'array'],
+            'prices.*' => ['nullable', 'string', 'max:20'],
             'product_id' => ['required', 'string', 'max:30'],
             'title' => ['required', 'string', 'max:255'],
-            'price' => ['required', 'string', 'max:20'],
+            'price' => ['required_without:connection_ids', 'nullable', 'string', 'max:20'],
             'external_category' => ['nullable', 'string', 'max:80'],
             'channel_attributes' => ['nullable', 'string', 'max:3000'],
             'variants' => ['nullable', 'array'],
             'variants.*' => ['string', 'max:30'],
         ], [], ['connection_id' => 'conta do marketplace', 'product_id' => 'produto', 'title' => 'título', 'price' => 'preço']);
-        $data['price_cents'] = $this->price($data['price']);
+        $data['price_cents'] = filled($data['price'] ?? null) ? $this->price($data['price']) : null;
 
         return $data;
     }
