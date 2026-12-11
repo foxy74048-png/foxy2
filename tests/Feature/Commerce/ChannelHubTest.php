@@ -7,6 +7,7 @@ use App\Commerce\Catalog\Product;
 use App\Commerce\Catalog\Variant;
 use App\Commerce\Channels\ChannelConnection;
 use App\Commerce\Channels\ChannelQuestion;
+use App\Commerce\Finance\Receivable;
 use App\Commerce\Channels\Channels;
 use App\Commerce\Channels\ChannelSync;
 use App\Commerce\Channels\ExternalListing;
@@ -348,5 +349,28 @@ class ChannelHubTest extends TestCase
         app(OpenStore::class)->open($other, 'Outra');
         $this->actingAs($other)->get($this->url('/app/perguntas'))->assertOk()->assertDontSee('Entrega em Campinas?');
         $this->post($this->url("/app/perguntas/{$question->id}/responder"), ['answer' => 'Invasão'])->assertNotFound();
+    }
+
+    public function test_repasse_do_canal_entra_no_a_receber_quando_a_conta_pede(): void
+    {
+        $this->market->orders['/orders/1'] = new ExternalOrder('1', 'paid', [['sku' => 'CAM-P', 'quantity' => 1, 'unit_price_cents' => 8990]], now()->startOfDay(), 1200);
+        $this->import('/orders/1');
+        $this->assertSame(0, $this->inStore(fn () => Receivable::count())); // desligado por padrão
+
+        $this->actingAs($this->owner)->post($this->url("/app/canais/conexoes/{$this->connection->id}/estoque"), ['payout_receivables' => '1', 'payout_days' => '15'])->assertSessionHas('status');
+        $this->market->orders['/orders/2'] = new ExternalOrder('2', 'paid', [['sku' => 'CAM-M', 'quantity' => 1, 'unit_price_cents' => 8990]], now()->startOfDay(), 1200, buyerName: 'Bia');
+        $order = $this->import('/orders/2');
+        $this->import('/orders/2');
+
+        $receivable = $this->inStore(fn () => Receivable::sole());
+        $this->assertSame($order->id, $receivable->order_id);
+        $this->assertSame(7790, $receivable->amount_cents);
+        $this->assertSame(now()->addDays(15)->toDateString(), $receivable->due_date->toDateString());
+        $this->assertStringContainsString('Repasse Mercado Livre', $receivable->description);
+        $this->assertNull($receivable->customer_id); // lembrete de cobrança nunca vai ao comprador do canal
+
+        $this->market->orders['/orders/2'] = new ExternalOrder('2', 'canceled', [['sku' => 'CAM-M', 'quantity' => 1, 'unit_price_cents' => 8990]], now());
+        $this->import('/orders/2');
+        $this->assertSame('cancelado', $receivable->fresh()->status);
     }
 }

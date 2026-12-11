@@ -36,7 +36,8 @@ class FinanceService
             $created = [];
             for ($i = 1; $i <= $count; $i++) {
                 $created[] = Receivable::create([
-                    'customer_id' => $data['customer_id'] ?? $order?->customer_id,
+                    // Repasse de canal vai sem cliente: o lembrete de cobrança nunca escreve para o comprador do marketplace.
+                    'customer_id' => ! empty($data['without_customer']) ? null : ($data['customer_id'] ?? $order?->customer_id),
                     'order_id' => $order?->id,
                     'description' => Str::limit($data['description'] ?? ($order ? "Pedido #{$order->number}" : 'Conta a receber'), 160, ''),
                     'amount_cents' => $i === 1 ? $first : $base,

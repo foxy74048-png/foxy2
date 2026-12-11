@@ -92,13 +92,17 @@ class ChannelController
             'stock_max' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'price_markup_percent' => ['nullable', 'numeric', 'min:0', 'max:300'],
             'price_add' => ['nullable', 'string', 'max:20'],
-        ], [], ['stock_buffer' => 'margem de segurança', 'stock_max' => 'máximo no canal', 'price_markup_percent' => 'acréscimo no preço', 'price_add' => 'valor fixo']);
+            'payout_receivables' => ['nullable', 'boolean'],
+            'payout_days' => ['nullable', 'integer', 'min:0', 'max:120'],
+        ], [], ['stock_buffer' => 'margem de segurança', 'stock_max' => 'máximo no canal', 'price_markup_percent' => 'acréscimo no preço', 'price_add' => 'valor fixo', 'payout_days' => 'dias até o repasse']);
 
         $connection->update(['settings' => array_merge($connection->settings ?? [], [
             'stock_buffer' => (int) ($data['stock_buffer'] ?? 0),
             'stock_max' => isset($data['stock_max']) ? (int) $data['stock_max'] : null,
             'price_markup_percent' => (float) str_replace(',', '.', (string) ($data['price_markup_percent'] ?? 0)),
             'price_add_cents' => \App\Commerce\Catalog\Money::toCents($data['price_add'] ?? null) ?? 0,
+            'payout_receivables' => $request->boolean('payout_receivables'),
+            'payout_days' => (int) ($data['payout_days'] ?? 30),
         ])]);
         Audit::record('commerce.channel.stock_rules', subject: $connection, metadata: $data);
         $connection->listings()->where('status', 'active')->pluck('id')

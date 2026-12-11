@@ -3,6 +3,8 @@
 namespace App\Commerce\Channels;
 
 use App\Commerce\Catalog\Variant;
+use App\Commerce\Finance\FinanceService;
+use App\Commerce\Finance\Receivable;
 use App\Commerce\Fiscal\FiscalDocument;
 use App\Commerce\Fiscal\NfeXml;
 use App\Commerce\Inventory\StockService;
@@ -180,8 +182,26 @@ class ChannelSync
             'external_pack_id' => $external->packId,
         ]);
         $this->mirrorShipping($order, $external, $connection);
+        $this->payoutReceivable($connection, $order);
 
         return $order;
+    }
+
+    /**
+     * Repasse do canal como conta a receber (opção da conta): total − taxa, vencendo nos dias combinados após a venda.
+     * Cancelar o pedido cancela o repasse (OrderService::cancel). Uma vez por pedido.
+     */
+    private function payoutReceivable(ChannelConnection $connection, Order $order): void
+    {
+        $settings = $connection->settings ?? [];
+        $net = (int) $order->total_cents - (int) $order->fee_cents;
+        if (empty($settings['payout_receivables']) || $net <= 0 || Receivable::where('order_id', $order->id)->exists()) {
+            return;
+        }
+        app(FinanceService::class)->installments(
+            ['description' => 'Repasse '.$connection->label().' · pedido #'.$order->number.($order->external_id ? ' ('.$order->external_id.')' : ''), 'without_customer' => true],
+            $net, 1, ($order->placed_at ?? now())->copy()->addDays((int) ($settings['payout_days'] ?? 30)), $order,
+        );
     }
 
     /**
