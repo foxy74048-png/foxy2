@@ -41,6 +41,15 @@ return [
         'client_secret' => env('MERCADOLIVRE_CLIENT_SECRET'),
     ],
 
+    // Shopee Open Platform v2 (Foxy Commerce, docs/10): app tipo ERP System da conta da Foxy (região BR).
+    // Retorno: https://ecommerce.foxy.net.br/app/canais/shopee/retorno · Push: https://ecommerce.foxy.net.br/webhooks/commerce/shopee
+    // Host a confirmar no console da Shopee (global: partner.shopeemobile.com; teste: partner.test-stable.shopeemobile.com).
+    'shopee' => [
+        'partner_id' => env('SHOPEE_PARTNER_ID'),
+        'partner_key' => env('SHOPEE_PARTNER_KEY'),
+        'host' => env('SHOPEE_HOST', 'https://partner.shopeemobile.com'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

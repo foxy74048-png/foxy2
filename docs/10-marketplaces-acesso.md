@@ -33,6 +33,9 @@ Sem aprovação prévia: funciona na hora para qualquer vendedor que autorizar. 
 3. Criar o app do tipo **ERP System** (sistema que atende vários vendedores), com a URL de teste em HTTPS (TLS 1.2).
 4. Pedir o Go Live **quando o conector do Mercado Livre estiver no ar**. O guia de ISV da Shopee pede software já funcionando com outros marketplaces, além de contas de teste para a checagem do sistema (guia antigo; **a confirmar** se ainda vale no Brasil).
 
+5. **O conector já está pronto no Foxy (2026-12-11).** Com o app aprovado, guardar no `.env`: `SHOPEE_PARTNER_ID=`, `SHOPEE_PARTNER_KEY=` e, se o console indicar outro endereço para o Brasil, `SHOPEE_HOST=` (padrão `https://partner.shopeemobile.com`; teste: `https://partner.test-stable.shopeemobile.com`). No console, cadastrar o retorno `https://ecommerce.foxy.net.br/app/canais/shopee/retorno` e o **Push** (pedidos e rastreio, códigos 3 e 4) em `https://ecommerce.foxy.net.br/webhooks/commerce/shopee`.
+   Conferir com a conta real: atributos obrigatórios por categoria (`BRAND_ID` vai pelos atributos do anúncio), descrição mínima, formas de envio ligadas na loja e a etiqueta (create/get_result/download_shipping_document; o envio precisa estar "organizado" na Shopee).
+
 Prazo: a Shopee fala em cerca de 48 h para o Go Live depois da configuração, mas há relatos de mais de 2 meses de espera. Por isso a conta deve ser criada cedo.
 **A confirmar:** a Foxy é de serviços; se não tiver inscrição estadual, ver se a Shopee aceita certidão de isenção/"não contribuinte".
 
