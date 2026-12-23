@@ -51,18 +51,20 @@ class AccountAdminController
     public function command(Request $request, ProductAccount $account): RedirectResponse
     {
         $data = $request->validate([
-            'type' => ['required', Rule::in(['account.extend_trial', 'account.suspend', 'account.unsuspend', 'account.founder', 'account.fox_credits'])],
+            'type' => ['required', Rule::in(['account.extend_trial', 'account.suspend', 'account.unsuspend', 'account.founder', 'account.fox_credits', 'city.approve', 'city.refuse', 'city.hide_review', 'city.keep_review'])],
+            'review_id' => ['nullable', 'required_if:type,city.hide_review,city.keep_review', 'string', 'max:30'],
             'days' => ['nullable', 'required_if:type,account.extend_trial', 'integer', 'min:1', 'max:365'],
-            'reason' => ['nullable', 'string', 'max:500'],
+            'reason' => ['nullable', 'required_if:type,city.refuse', 'string', $request->input('type') === 'city.refuse' ? 'max:300' : 'max:500'],
             'active' => ['nullable', 'boolean'],
             'credits' => ['nullable', 'required_if:type,account.fox_credits', 'integer', 'min:0', 'max:1000000'],
         ]);
 
         $payload = match ($data['type']) {
             'account.extend_trial' => ['days' => (int) $data['days']],
-            'account.suspend' => ['reason' => $data['reason'] ?? null],
+            'account.suspend', 'city.refuse' => ['reason' => $data['reason'] ?? null],
             'account.founder' => ['active' => (bool) ($data['active'] ?? false)],
             'account.fox_credits' => ['credits' => (int) $data['credits']],
+            'city.hide_review', 'city.keep_review' => ['review_id' => $data['review_id']],
             default => [],
         };
 

@@ -69,6 +69,7 @@ class OrderService
             $order = Order::create([
                 'number' => $this->nextNumber(),
                 'channel' => $data['channel'],
+                'source' => $data['source'] ?? null,
                 'external_id' => $data['external_id'] ?? null,
                 'customer_id' => $customerId,
                 'status' => $paid ? 'paid' : 'awaiting_payment',

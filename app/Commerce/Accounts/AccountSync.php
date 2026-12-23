@@ -3,6 +3,7 @@
 namespace App\Commerce\Accounts;
 
 use App\Commerce\Billing\Plans;
+use App\Commerce\City\Review;
 use App\Commerce\Stores\Store;
 use App\Platform\Memberships\Membership;
 use App\Platform\Organizations\Organization;
@@ -39,6 +40,14 @@ class AccountSync
             $problems[] = ['key' => 'pagamento', 'label' => 'Pagamento atrasado', 'detail' => 'O Stripe não conseguiu cobrar o cartão e está tentando de novo.'];
         }
 
+        if ($store?->city_status === 'pending') {
+            $problems[] = ['key' => 'cidade', 'label' => 'Quer entrar no Commerce da Cidade', 'detail' => $store->cityLabel().' · '.$store->segmentLabel().' · '.($store->isPublished() ? 'loja publicada' : 'loja ainda não publicada').' · '.route('commerce.storefront.home', $store->slug)];
+        }
+
+        foreach (Review::withoutGlobalScopes()->where('organization_id', $organization->getKey())->whereNotNull('reported_at')->oldest('reported_at')->limit(5)->get() as $review) {
+            $problems[] = ['key' => 'avaliacao', 'label' => 'Avaliação contestada', 'review_id' => $review->id, 'detail' => "Nota {$review->rating}: ".($review->comment ?: 'sem comentário').' · Motivo da loja: '.$review->report_reason];
+        }
+
         return ProductAccount::updateOrCreate(
             ['integration_id' => $organization->integration_id, 'external_ref' => $organization->external_ref],
             [
@@ -52,7 +61,7 @@ class AccountSync
                 'contact_name' => $owner?->name,
                 'email' => $owner?->email,
                 'whatsapp' => $store?->whatsapp,
-                'usage' => ['pessoas na equipe' => $team],
+                'usage' => ['pessoas na equipe' => $team] + ($store?->city_status ? ['Commerce da Cidade' => $store->cityLabel().', '.Store::CITY_STATUSES[$store->city_status]] : []),
                 'problems' => $problems,
                 'seen_at' => now(),
             ],

@@ -22,11 +22,17 @@ class Store extends Model
     protected $fillable = [
         'organization_id', 'slug', 'name', 'whatsapp', 'published_at', 'pix_key', 'pix_name', 'pix_city', 'payment_instructions',
         'delivery', 'primary_color', 'logo_file_id', 'about', 'whatsapp_settings', 'mode', 'hide_sold_out',
+        'city_status', 'city_note', 'city_slug', 'city_name', 'city_state', 'neighborhood', 'segment', 'online_only', 'same_day',
+        'legal_name', 'legal_document', 'legal_address', 'opening_hours',
     ];
+
+    public const DAYS = [1 => 'seg', 2 => 'ter', 3 => 'qua', 4 => 'qui', 5 => 'sex', 6 => 'sáb', 7 => 'dom'];
+
+    public const CITY_STATUSES = ['pending' => 'aguardando aprovação', 'approved' => 'no catálogo', 'refused' => 'não aprovada'];
 
     protected function casts(): array
     {
-        return ['published_at' => 'datetime', 'delivery' => 'array', 'whatsapp_settings' => 'array', 'hide_sold_out' => 'boolean'];
+        return ['published_at' => 'datetime', 'delivery' => 'array', 'whatsapp_settings' => 'array', 'hide_sold_out' => 'boolean', 'online_only' => 'boolean', 'same_day' => 'array', 'opening_hours' => 'array'];
     }
 
     public function logo(): BelongsTo
@@ -43,6 +49,57 @@ class Store extends Model
     public function isCatalog(): bool
     {
         return $this->mode === 'catalogo';
+    }
+
+    /** Aprovada no Commerce da Cidade (só aparece se também estiver publicada e em dia). */
+    public function inCity(): bool
+    {
+        return $this->city_status === 'approved';
+    }
+
+    public function cityLabel(): string
+    {
+        return $this->city_name.' - '.$this->city_state;
+    }
+
+    public function segmentLabel(): string
+    {
+        return config('commerce.segments.'.$this->segment, 'Loja');
+    }
+
+    /** Aberta neste momento? null = a loja não informou o horário. */
+    public function isOpenNow(): ?bool
+    {
+        if (empty($this->opening_hours)) {
+            return null;
+        }
+        $now = now('America/Sao_Paulo');
+        $today = $this->opening_hours[$now->isoWeekday()] ?? null;
+
+        return $today !== null && $now->format('H:i') >= $today['open'] && $now->format('H:i') < $today['close'];
+    }
+
+    /** "seg 09:00 às 18:00 · ter ..." */
+    public function hoursLabel(): string
+    {
+        return collect($this->opening_hours ?? [])->map(fn (array $h, int $day) => self::DAYS[$day].' '.$h['open'].' às '.$h['close'])->implode(' · ');
+    }
+
+    /** Quem vende, como a lei do comércio eletrônico pede (nome, CPF/CNPJ e endereço). */
+    public function isIdentified(): bool
+    {
+        return filled($this->legal_name) && filled($this->legal_document) && filled($this->legal_address);
+    }
+
+    /** Ainda dá tempo de pedir e receber hoje? Loja com carrinho precisa ter a entrega local ligada. */
+    public function deliversToday(): bool
+    {
+        $now = now('America/Sao_Paulo');
+
+        return ! empty($this->same_day['until'])
+            && ($this->isCatalog() || ! empty($this->delivery['local']))
+            && in_array($now->isoWeekday(), $this->same_day['days'] ?? [], true)
+            && $now->format('H:i') < $this->same_day['until'];
     }
 
     /** O que falta para publicar (vazio = pode publicar). */
@@ -63,9 +120,9 @@ class Store extends Model
     }
 
     /**
-     * Formas de entrega ligadas: chave => [nome, taxa em centavos, detalhe].
+     * Formas de entrega ligadas. Com taxa por bairro, cada bairro é uma opção (chave "local-centro").
      *
-     * @return array<string, array{label: string, fee_cents: int, detail: ?string}>
+     * @return array<string, array{label: string, fee_cents: int, min_cents: int, detail: ?string, zone: ?string}>
      */
     public function deliveryOptions(): array
     {
@@ -75,13 +132,19 @@ class Store extends Model
             $options['pickup'] = ['label' => 'Retirar na loja', 'fee_cents' => 0, 'detail' => $d['pickup_address'] ?? null];
         }
         if (! empty($d['local'])) {
-            $options['local'] = ['label' => 'Entrega local', 'fee_cents' => (int) ($d['local_fee_cents'] ?? 0), 'detail' => $d['local_area'] ?? null];
+            $local = ['label' => 'Entrega local', 'fee_cents' => (int) ($d['local_fee_cents'] ?? 0), 'min_cents' => (int) ($d['local_min_cents'] ?? 0), 'detail' => $d['local_area'] ?? null];
+            if (empty($d['local_zones'])) {
+                $options['local'] = $local;
+            }
+            foreach ($d['local_zones'] ?? [] as $zone) {
+                $options['local-'.Str::slug($zone['name'])] = ['label' => 'Entrega: '.$zone['name'], 'fee_cents' => (int) $zone['fee_cents'], 'zone' => $zone['name'], 'detail' => null] + $local;
+            }
         }
         if (! empty($d['shipping'])) {
             $options['shipping'] = ['label' => 'Envio pelos Correios/transportadora', 'fee_cents' => (int) ($d['shipping_fee_cents'] ?? 0), 'detail' => $d['shipping_note'] ?? null];
         }
 
-        return $options;
+        return array_map(fn (array $o) => $o + ['min_cents' => 0, 'zone' => null], $options);
     }
 
     public function color(): string

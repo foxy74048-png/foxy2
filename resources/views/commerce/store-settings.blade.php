@@ -60,7 +60,7 @@
 
         <div class="card form-grid">
             <div style="grid-column: 1 / -1;"><h3 style="margin:0;">Entrega</h3><p class="helper" style="margin:4px 0 0;">Usado na loja com carrinho. No modo catálogo você combina pelo WhatsApp.</p></div>
-            <div style="grid-column: 1 / -1;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+            <div style="grid-column: 1 / -1;display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
                 <div class="stack">
                     <label style="display:flex;gap:8px;align-items:center;"><input type="hidden" name="delivery[pickup]" value="0"><input type="checkbox" name="delivery[pickup]" value="1" style="width:auto;" @checked(old('delivery.pickup', $d['pickup'] ?? false))> Retirar na loja</label>
                     <input name="delivery[pickup_address]" value="{{ old('delivery.pickup_address', $d['pickup_address'] ?? '') }}" maxlength="255" placeholder="Endereço e horário de retirada">
@@ -69,11 +69,66 @@
                     <label style="display:flex;gap:8px;align-items:center;"><input type="hidden" name="delivery[local]" value="0"><input type="checkbox" name="delivery[local]" value="1" style="width:auto;" @checked(old('delivery.local', $d['local'] ?? false))> Entrega local</label>
                     <input name="delivery[local_fee]" value="{{ old('delivery.local_fee', \App\Commerce\Catalog\Money::input($d['local_fee_cents'] ?? null)) }}" inputmode="decimal" placeholder="Taxa (R$)">
                     <input name="delivery[local_area]" value="{{ old('delivery.local_area', $d['local_area'] ?? '') }}" maxlength="255" placeholder="Bairros/cidades atendidos">
+                    <label for="local_min" style="margin:0;">Pedido mínimo (opcional)</label>
+                    <input id="local_min" name="delivery[local_min]" value="{{ old('delivery.local_min', ($d['local_min_cents'] ?? 0) ? \App\Commerce\Catalog\Money::input($d['local_min_cents']) : '') }}" inputmode="decimal" placeholder="R$">
+                    @php($zoneText = collect($d['local_zones'] ?? [])->groupBy('fee_cents')->map(fn ($g, $fee) => $g->pluck('name')->implode(', ').' = '.\App\Commerce\Catalog\Money::input((int) $fee))->implode("\n"))
+                    <label for="local_zones" style="margin:0;">Taxa por bairro (opcional)</label>
+                    <textarea id="local_zones" name="delivery[local_zones]" rows="3" maxlength="5000" placeholder="Centro, Vila Cruz = 5,00&#10;Zona Sul = 10,00">{{ old('delivery.local_zones', $zoneText) }}</textarea>
+                    <div class="helper">Uma taxa por linha. Preenchido, só entrega nos bairros da lista, e a taxa única acima não vale.</div>
                 </div>
                 <div class="stack">
                     <label style="display:flex;gap:8px;align-items:center;"><input type="hidden" name="delivery[shipping]" value="0"><input type="checkbox" name="delivery[shipping]" value="1" style="width:auto;" @checked(old('delivery.shipping', $d['shipping'] ?? false))> Envio (Correios/transportadora)</label>
                     <input name="delivery[shipping_fee]" value="{{ old('delivery.shipping_fee', \App\Commerce\Catalog\Money::input($d['shipping_fee_cents'] ?? null)) }}" inputmode="decimal" placeholder="Frete fixo (R$)">
                     <input name="delivery[shipping_note]" value="{{ old('delivery.shipping_note', $d['shipping_note'] ?? '') }}" maxlength="255" placeholder="Ex.: postagem em até 2 dias úteis">
+                </div>
+            </div>
+        </div>
+
+        <div class="card form-grid">
+            <div style="grid-column: 1 / -1;"><h3 style="margin:0;">Quem vende</h3><p class="helper" style="margin:4px 0 0;">A lei do comércio eletrônico (Decreto 7.962/2013) pede estes dados à vista. Eles ficam públicos no rodapé da loja. Obrigatório para o Commerce da Cidade, mesmo sem ponto físico.</p></div>
+            <div><label for="legal_name">Razão social ou nome completo</label><input id="legal_name" name="legal_name" value="{{ old('legal_name', $settings->legal_name) }}" maxlength="150"></div>
+            <div><label for="legal_document">CNPJ ou CPF</label><input id="legal_document" name="legal_document" value="{{ old('legal_document', $settings->legal_document) }}" maxlength="20"></div>
+            <div><label for="legal_address">Endereço completo</label><input id="legal_address" name="legal_address" value="{{ old('legal_address', $settings->legal_address) }}" maxlength="255"></div>
+        </div>
+
+        <div class="card">
+            <h3 style="margin:0;">Horário de atendimento</h3>
+            <p class="helper" style="margin:4px 0 12px;">Aparece na loja e no catálogo da cidade ("Aberta agora"). Deixe em branco o dia em que não atende. O pedido pode ser feito a qualquer hora.</p>
+            <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));">
+                @foreach (\App\Commerce\Stores\Store::DAYS as $n => $day)
+                    <div style="display:flex;gap:6px;align-items:center;"><span style="width:34px;">{{ $day }}</span>
+                        <input type="time" name="hours[{{ $n }}][open]" value="{{ old("hours.$n.open", $settings->opening_hours[$n]['open'] ?? '') }}" aria-label="Abre {{ $day }}">
+                        <input type="time" name="hours[{{ $n }}][close]" value="{{ old("hours.$n.close", $settings->opening_hours[$n]['close'] ?? '') }}" aria-label="Fecha {{ $day }}"></div>
+                @endforeach
+            </div>
+        </div>
+
+        <div class="card form-grid" id="cidade">
+            <div style="grid-column: 1 / -1;">
+                <h3 style="margin:0;">Commerce da Cidade</h3>
+                <p class="helper" style="margin:4px 0 0;">Um catálogo público com as lojas da sua cidade. Quem mora perto acha seus produtos e pede para receber em casa. O pedido e o pagamento continuam direto com você.</p>
+                @if ($settings->city_status === 'approved')
+                    <p style="margin:8px 0 0;"><span class="badge success">Aprovada</span> @if ($settings->isPublished())<a href="{{ route('commerce.city.show', $settings->city_slug) }}" target="_blank" rel="noopener">Ver o catálogo de {{ $settings->cityLabel() }}</a>@else Publique a loja para aparecer no catálogo.@endif · {{ $cityOrders }} {{ $cityOrders === 1 ? 'pedido veio' : 'pedidos vieram' }} de lá pelo carrinho.</p>
+                @elseif ($settings->city_status === 'pending')
+                    <p style="margin:8px 0 0;"><span class="badge">Aguardando aprovação</span> A Foxy confere os dados e libera.@unless ($settings->isPublished()) Enquanto isso, publique a loja.@endunless</p>
+                @elseif ($settings->city_status === 'refused')
+                    <p style="margin:8px 0 0;"><span class="badge danger">Não aprovada</span> {{ $settings->city_note }} Corrija e salve para pedir de novo.</p>
+                @endif
+            </div>
+            @php($joined = (bool) old('city.join', $settings->city_status !== null))
+            @php($sameDay = $settings->same_day ?? [])
+            <label style="grid-column: 1 / -1;display:flex;gap:10px;align-items:center;"><input type="hidden" name="city[join]" value="0"><input type="checkbox" name="city[join]" value="1" style="width:auto;" @checked($joined)> Aparecer no Commerce da Cidade</label>
+            <div><label for="city_name">Cidade</label><input id="city_name" name="city[name]" value="{{ old('city.name', $settings->city_name) }}" maxlength="80"></div>
+            <div><label for="city_state">UF</label><select id="city_state" name="city[state]"><option value="">Escolha</option>@foreach (\App\Commerce\Http\StoreSettingsController::STATES as $uf)<option @selected(old('city.state', $settings->city_state) === $uf)>{{ $uf }}</option>@endforeach</select></div>
+            <div><label for="city_segment">Segmento</label><select id="city_segment" name="city[segment]"><option value="">Escolha</option>@foreach (config('commerce.segments') as $k => $l)<option value="{{ $k }}" @selected(old('city.segment', $settings->segment) === $k)>{{ $l }}</option>@endforeach</select></div>
+            <div><label for="city_neighborhood">Bairro (opcional)</label><input id="city_neighborhood" name="city[neighborhood]" value="{{ old('city.neighborhood', $settings->neighborhood) }}" maxlength="80"></div>
+            <label style="grid-column: 1 / -1;display:flex;gap:10px;align-items:center;font-weight:400;"><input type="hidden" name="city[online_only]" value="0"><input type="checkbox" name="city[online_only]" value="1" style="width:auto;" @checked(old('city.online_only', $settings->online_only))> Não tenho ponto físico (aparece como "só online", sem o bairro)</label>
+            <div style="grid-column: 1 / -1;" class="stack">
+                <label style="display:flex;gap:10px;align-items:center;font-weight:400;"><input type="hidden" name="city[same_day]" value="0"><input type="checkbox" name="city[same_day]" value="1" style="width:auto;" @checked(old('city.same_day', $sameDay !== []))> Entrego no mesmo dia (na loja com carrinho, ligue também a "Entrega local")</label>
+                <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+                    <label for="same_day_until" style="margin:0;">Pedidos até</label><input id="same_day_until" type="time" name="city[same_day_until]" value="{{ old('city.same_day_until', $sameDay['until'] ?? '15:00') }}" style="width:auto;">
+                    @php($days = array_map('intval', (array) old('city.same_day_days', $sameDay['days'] ?? [1, 2, 3, 4, 5])))
+                    @foreach (\App\Commerce\Stores\Store::DAYS as $n => $day)<label style="display:flex;gap:4px;align-items:center;margin:0;font-weight:400;"><input type="checkbox" name="city[same_day_days][]" value="{{ $n }}" style="width:auto;" @checked(in_array($n, $days, true))> {{ $day }}</label>@endforeach
                 </div>
             </div>
         </div>

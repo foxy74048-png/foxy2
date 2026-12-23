@@ -3,6 +3,17 @@
     <h1 style="margin-top:0;">Pedido #{{ $order->number }}</h1>
     <p class="muted">Situação: <strong>{{ $order->statusLabel() }}</strong></p>
 
+    @if ($reviewUrl && ! $review?->hidden_at)
+        <form method="POST" action="{{ $reviewUrl }}" class="card" style="margin-bottom:24px;display:grid;gap:12px;">
+            @csrf
+            <h3 style="margin:0;">{{ $review ? 'Sua avaliação' : 'Como foi comprar aqui?' }}</h3>
+            <div><label for="rating">Nota</label><select id="rating" name="rating" required><option value="">Escolha</option>@foreach ([5 => '5, ótimo', 4 => '4, bom', 3 => '3, regular', 2 => '2, ruim', 1 => '1, péssimo'] as $n => $l)<option value="{{ $n }}" @selected((int) old('rating', $review?->rating) === $n)>{{ $l }}</option>@endforeach</select></div>
+            <div><label for="comment">Comentário (opcional)</label><textarea id="comment" name="comment" rows="2" maxlength="1000">{{ old('comment', $review?->comment) }}</textarea></div>
+            <div><button class="btn" type="submit">{{ $review ? 'Mudar avaliação' : 'Enviar avaliação' }}</button></div>
+            <p class="muted" style="margin:0;">Aparece na página da loja só com o seu primeiro nome.</p>
+        </form>
+    @endif
+
     <div class="two">
         <div class="card">
             @if ($pix)

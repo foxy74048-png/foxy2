@@ -43,6 +43,19 @@ return [
 
     'invitation_days' => 7,
 
+    /*
+    | Commerce da Cidade: segmentos das lojas e WhatsApp da Foxy para o lojista pedir para entrar enquanto o
+    | cadastro está fechado (vazio = a página diz que a entrada é por convite).
+    */
+    'segments' => [
+        'moda' => 'Moda', 'calcados' => 'Calçados e acessórios', 'infantil' => 'Infantil', 'beleza' => 'Beleza e perfumaria',
+        'casa' => 'Casa e decoração', 'presentes' => 'Presentes e papelaria', 'pet' => 'Pet', 'eletronicos' => 'Eletrônicos e celulares',
+        'esportes' => 'Esportes', 'ferramentas' => 'Ferramentas e construção', 'outros' => 'Outros',
+    ],
+    // Cidades em preparação: mostram "em breve" até a primeira loja entrar no ar.
+    'cities_opening' => ['pocos-de-caldas-mg' => 'Poços de Caldas - MG'],
+    'contact_whatsapp' => env('FOXY_COMMERCE_CONTACT_WHATSAPP'),
+
     // Lembretes de cobrança pelo WhatsApp da loja: pausa entre uma mensagem e outra (segundos), para o número não ser bloqueado.
     'whatsapp_pause_seconds' => [6, 10],
 
@@ -77,6 +90,6 @@ return [
     // Endereços que não podem virar nome de loja (a loja própria fica em ecommerce.foxy.net.br/{slug}).
     'reserved_slugs' => [
         'app', 'entrar', 'sair', 'cadastro', 'senha', 'convite', 'verificar-email', 'webhooks', 'stripe', 'api',
-        'admin', 'console', 'core', 'up', 'loja', 'lojas', 'ajuda', 'suporte', 'termos', 'privacidade', 'foxy',
+        'admin', 'console', 'core', 'up', 'loja', 'lojas', 'ajuda', 'suporte', 'termos', 'privacidade', 'foxy', 'cidade', 'cidades', 'commerce-da-cidade',
     ],
 ];

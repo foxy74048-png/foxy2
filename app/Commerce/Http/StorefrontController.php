@@ -7,17 +7,15 @@ use App\Commerce\Catalog\Money;
 use App\Commerce\Catalog\Product;
 use App\Commerce\Catalog\Selection;
 use App\Commerce\Catalog\Variant;
+use App\Commerce\City\Review;
 use App\Commerce\Inventory\StockService;
 use App\Commerce\Orders\Order;
-use App\Commerce\Orders\OrderService;
 use App\Commerce\Storefront\Cart;
 use App\Commerce\Storefront\PixCode;
-use App\Commerce\Storefront\StorefrontOrderNotification;
-use App\Platform\Memberships\Membership;
+use App\Commerce\Storefront\PlaceOrder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -65,6 +63,8 @@ class StorefrontController
             'available' => $available,
             'categories' => Category::whereNull('parent_id')->orderBy('name')->get(),
             'filters' => $filters,
+            'reviews' => Review::visible()->latest()->limit(6)->get(),
+            'score' => Review::scores([$this->store($request)->organization_id])->first(),
             'cartCount' => $this->cart->count($this->store($request)),
         ]);
     }
@@ -120,7 +120,8 @@ class StorefrontController
 
         $quantity = (int) ($data['quantity'] ?? 1);
         $choice = $product->variants->count() > 1 ? ' — '.$variant->label() : '';
-        $text = "Olá! Vi no catálogo da {$store->name} e quero:\n• {$quantity}× {$product->name}{$choice} — ".Money::format($variant->price_cents)
+        $seen = $request->attributes->get('storefront.via') === 'cidade' ? "no Commerce da Cidade, na loja {$store->name}," : "no catálogo da {$store->name}";
+        $text = "Olá! Vi {$seen} e quero:\n• {$quantity}× {$product->name}{$choice} — ".Money::format($variant->price_cents)
             ."\n".route('commerce.storefront.product', [$store->slug, $product->id]);
         $link = $store->whatsappLink($text);
         if (! $link) {
@@ -185,7 +186,7 @@ class StorefrontController
         return view('storefront.checkout', ['lines' => $lines, 'cartCount' => $this->cart->count($store)]);
     }
 
-    public function place(Request $request, OrderService $orders): RedirectResponse
+    public function place(Request $request, PlaceOrder $checkout): RedirectResponse
     {
         $store = $this->store($request);
         $options = $store->deliveryOptions();
@@ -194,7 +195,7 @@ class StorefrontController
             'phone' => ['required', 'string', 'min:10', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
             'delivery' => [$options ? 'required' : 'nullable', Rule::in(array_keys($options))],
-            'address' => [Rule::requiredIf(in_array($request->input('delivery'), ['local', 'shipping'], true)), 'nullable', 'string', 'max:500'],
+            'address' => [Rule::requiredIf(filled($request->input('delivery')) && $request->input('delivery') !== 'pickup'), 'nullable', 'string', 'max:500'],
             'city' => ['nullable', 'string', 'max:80'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ], [], ['name' => 'nome', 'phone' => 'WhatsApp', 'delivery' => 'entrega', 'address' => 'endereço']);
@@ -203,39 +204,27 @@ class StorefrontController
         if ($lines->isEmpty() || $store->isCatalog()) {
             return redirect()->route('commerce.storefront.home', $store->slug);
         }
-        foreach ($lines as $line) {
-            if ($line['quantity'] > $line['available']) {
-                throw ValidationException::withMessages(['cart' => $line['variant']->fullName().': só temos '.$line['available'].' disponível(is). Ajuste o carrinho.']);
-            }
+        if ($problem = $checkout->problem($store, $lines, $data['delivery'] ?? null)) {
+            throw ValidationException::withMessages(['cart' => $problem]);
         }
 
-        $delivery = $options[$data['delivery'] ?? ''] ?? null;
-        $notes = trim(implode("\n", array_filter([
-            $delivery ? 'Entrega: '.$delivery['label'] : null,
-            ! empty($data['address']) ? 'Endereço: '.$data['address'].(! empty($data['city']) ? ' — '.$data['city'] : '') : null,
-            ! empty($data['notes']) ? 'Observação do comprador: '.$data['notes'] : null,
-        ])));
-
-        $order = $orders->place([
-            'channel' => 'loja',
-            'customer' => array_filter(['name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'] ?? null, 'city' => $data['city'] ?? null]),
-            'items' => $lines->map(fn ($l) => ['variant' => $l['variant'], 'quantity' => $l['quantity']])->all(),
-            'shipping_cents' => $delivery['fee_cents'] ?? 0,
-            'shipping_method' => ['pickup' => 'retirada', 'local' => 'local', 'shipping' => 'correios'][$data['delivery'] ?? ''] ?? null,
-            'shipping_address' => ['name' => $data['name'], 'text' => $data['address'] ?? null, 'city' => $data['city'] ?? null, 'phone' => $data['phone']],
-            'payment_method' => 'pix',
-            'notes' => $notes ?: null,
-        ]);
+        $order = $checkout->create($store, $lines, $data, $request->attributes->get('storefront.via'));
         $this->cart->clear($store);
+        $checkout->notify($store, $order, $data['email'] ?? null);
 
-        $url = $this->orderUrl($store->slug, $order);
-        $owner = Membership::active()->where('organization_id', $store->organization_id)->where('role', 'owner')->with('user')->first()?->user;
-        $owner?->notify(new StorefrontOrderNotification($store->name, $order, route('commerce.orders.show', $order), forOwner: true));
-        if (! empty($data['email'])) {
-            Notification::route('mail', $data['email'])->notify(new StorefrontOrderNotification($store->name, $order, $url, forOwner: false));
-        }
+        return redirect()->to(PlaceOrder::url($store, $order));
+    }
 
-        return redirect()->to($url);
+    /** Avaliação de quem comprou (link assinado da página do pedido). Pode mudar enquanto a Foxy não escondeu. */
+    public function review(Request $request, string $slug, string $order): RedirectResponse
+    {
+        $order = Order::with('customer')->where('channel', 'loja')->where('status', 'completed')->findOrFail($order);
+        $data = $request->validate(['rating' => ['required', 'integer', 'between:1,5'], 'comment' => ['nullable', 'string', 'max:1000']], [], ['rating' => 'nota', 'comment' => 'comentário']);
+        $review = Review::firstOrNew(['order_id' => $order->id]);
+        abort_if($review->hidden_at !== null, 403);
+        $review->fill($data + ['comment' => null, 'author' => Review::publicName($order->customer?->name)])->save();
+
+        return redirect()->to(PlaceOrder::url($this->store($request), $order))->with('status', 'Obrigado pela avaliação!');
     }
 
     /** Página do pedido para o comprador (link assinado: só quem tem o link vê). */
@@ -249,10 +238,12 @@ class StorefrontController
 
         $summary = "Olá! Fiz o pedido #{$order->number} na {$store->name}:\n"
             .$order->items->map(fn ($i) => "• {$i->quantity}× {$i->name}")->implode("\n")
-            ."\nTotal: ".Money::format($order->total_cents)."\n".$this->orderUrl($store->slug, $order);
+            ."\nTotal: ".Money::format($order->total_cents)."\n".PlaceOrder::url($store, $order);
 
         return view('storefront.order', [
             'order' => $order,
+            'review' => $order->status === 'completed' ? Review::where('order_id', $order->id)->first() : null,
+            'reviewUrl' => $order->status === 'completed' ? URL::signedRoute('commerce.storefront.review', ['slug' => $store->slug, 'order' => $order->id]) : null,
             'pix' => $pix,
             'qr' => $pix ? PixCode::qrSvg($pix) : null,
             'whatsapp' => $store->whatsappLink($summary),
@@ -263,10 +254,5 @@ class StorefrontController
     private function store(Request $request)
     {
         return $request->attributes->get('storefront.store');
-    }
-
-    private function orderUrl(string $slug, Order $order): string
-    {
-        return URL::signedRoute('commerce.storefront.order', ['slug' => $slug, 'order' => $order->id]);
     }
 }

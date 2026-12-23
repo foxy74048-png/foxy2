@@ -4,7 +4,9 @@ namespace App\Commerce\Console;
 
 use App\Commerce\Accounts\AccountSync;
 use App\Commerce\Billing\Plans;
+use App\Commerce\City\Review;
 use App\Commerce\Commerce;
+use App\Commerce\Stores\Store;
 use App\Commerce\Support\SupportReplyNotification;
 use App\Platform\Audit\Audit;
 use App\Platform\Context\ContextStore;
@@ -68,6 +70,9 @@ class RunAdminCommands extends Command
             'account.unsuspend' => tap([true, 'Loja reativada.'], fn () => $organization->update(['status' => 'active'])),
             'account.founder' => $this->founder($subscription, ! empty($payload['active'])),
             'account.fox_credits' => [false, 'A raposa ainda não chegou ao Foxy Commerce.'],
+            'city.approve' => $this->city('approved'),
+            'city.refuse' => $this->city('refused', $payload['reason'] ?? null),
+            'city.hide_review', 'city.keep_review' => $this->review((string) ($payload['review_id'] ?? ''), $command->type === 'city.hide_review'),
             'support.reply' => $this->reply($command, $organization),
             default => [false, 'Ação desconhecida.'],
         };
@@ -92,6 +97,30 @@ class RunAdminCommands extends Command
             ->each(fn (Membership $m) => $m->user->notify(new SupportReplyNotification($ticket)));
 
         return [true, 'Resposta entregue na loja.'];
+    }
+
+    /** Entrada (ou saída) da loja no Commerce da Cidade. Só vale para quem pediu para participar. */
+    private function city(string $status, ?string $note = null): array
+    {
+        $store = Store::first();
+        if (! $store?->city_status) {
+            return [false, 'A loja não pediu para participar do Commerce da Cidade.'];
+        }
+        $store->update(['city_status' => $status, 'city_note' => $note]);
+
+        return [true, $status === 'approved' ? 'Loja liberada no catálogo de '.$store->cityLabel().'.' : 'Loja fora do Commerce da Cidade.'];
+    }
+
+    /** Decisão sobre uma avaliação que a loja contestou. */
+    private function review(string $id, bool $hide): array
+    {
+        $review = Review::find($id);
+        if (! $review) {
+            return [false, 'Avaliação não encontrada nesta loja.'];
+        }
+        $review->update(['hidden_at' => $hide ? now() : null, 'reported_at' => null]);
+
+        return [true, $hide ? 'Avaliação escondida.' : 'Avaliação mantida.'];
     }
 
     private function extendTrial($subscription, int $days): array

@@ -3,12 +3,16 @@
 use App\Commerce\Http\AuthController;
 use App\Commerce\Http\BillingController;
 use App\Commerce\Http\CategoryController;
+use App\Commerce\Http\CityBagController;
+use App\Commerce\Http\CityController;
+use App\Commerce\Http\ReviewController;
 use App\Commerce\Http\FiscalSettingsController;
 use App\Commerce\Http\FulfillmentController;
 use App\Commerce\Http\ListingImportController;
 use App\Commerce\Http\QuestionController;
 use App\Commerce\Http\ChannelController;
 use App\Commerce\Http\ConsignmentController;
+use App\Commerce\Http\CourierController;
 use App\Commerce\Http\CustomerController;
 use App\Commerce\Http\DashboardController;
 use App\Commerce\Http\FinanceController;
@@ -25,6 +29,7 @@ use App\Commerce\Http\ResellerPortalController;
 use App\Commerce\Http\SelectionController;
 use App\Commerce\Http\StockController;
 use App\Commerce\Http\StoreController;
+use App\Commerce\Http\StoreCourierController;
 use App\Commerce\Http\StorefrontController;
 use App\Commerce\Http\StoreSettingsController;
 use App\Commerce\Http\SupplyController;
@@ -91,6 +96,9 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
             Route::get('/loja', [StoreSettingsController::class, 'edit'])->name('store.settings');
             Route::post('/loja', [StoreSettingsController::class, 'update'])->name('store.settings.update');
             Route::post('/loja/publicar', [StoreSettingsController::class, 'publish'])->name('store.publish');
+            Route::get('/avaliacoes', [ReviewController::class, 'index'])->name('reviews');
+            Route::post('/avaliacoes/{review}/resposta', [ReviewController::class, 'reply'])->name('reviews.reply');
+            Route::post('/avaliacoes/{review}/contestar', [ReviewController::class, 'report'])->middleware('throttle:20,1')->name('reviews.report');
         });
 
         // Relatórios (fatia 11)
@@ -180,6 +188,8 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
             Route::get('/pedidos/exportar', [OrderController::class, 'export'])->name('orders.export');
             Route::get('/pedidos/novo', [OrderController::class, 'create'])->name('orders.create');
             Route::post('/pedidos', [OrderController::class, 'store'])->middleware('throttle:60,1')->name('orders.store');
+            Route::get('/entregadores', [StoreCourierController::class, 'index'])->name('couriers');
+            Route::post('/pedidos/{order}/entregador', [StoreCourierController::class, 'call'])->middleware('throttle:30,1')->name('orders.courier');
             Route::get('/pedidos/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::post('/pedidos/{order}/editar', [OrderController::class, 'update'])->name('orders.update');
             Route::post('/pedidos/{order}/trocar', [OrderController::class, 'exchange'])->name('orders.exchange');
@@ -288,6 +298,29 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
     });
 });
 
+// Commerce da Cidade: catálogo público com as lojas de cada cidade e a sacola que junta os carrinhos delas.
+// O 3º valor do throttle separa os contadores: sem ele, navegar gastaria o limite de fechar a compra.
+Route::prefix('cidade')->middleware('throttle:120,1,cidade')->name('city.')->group(function () {
+    Route::get('/', [CityController::class, 'index'])->name('index');
+    Route::get('/para-lojistas', [CityController::class, 'merchants'])->name('merchants');
+    Route::get('/como-funciona', [CityController::class, 'how'])->name('how');
+    // Entregadores: cadastro aberto; mudar e apagar só pelo link assinado.
+    Route::get('/entregador', [CourierController::class, 'create'])->name('courier.create');
+    Route::post('/entregador', [CourierController::class, 'store'])->middleware('throttle:5,1,entregador')->name('courier.store');
+    Route::middleware('signed')->group(function () {
+        Route::get('/entregador/{courier}', [CourierController::class, 'edit'])->name('courier.edit');
+        Route::post('/entregador/{courier}', [CourierController::class, 'update'])->middleware('throttle:20,1,entregador-editar')->name('courier.update');
+        Route::post('/entregador/{courier}/apagar', [CourierController::class, 'destroy'])->name('courier.destroy');
+    });
+    Route::prefix('{city}')->where(['city' => '[a-z0-9-]+-[a-z]{2}'])->group(function () {
+        Route::get('/', [CityController::class, 'show'])->name('show');
+        Route::get('/entregadores', [CourierController::class, 'index'])->name('couriers');
+        Route::get('/sacola', [CityBagController::class, 'show'])->name('bag');
+        Route::post('/sacola', [CityBagController::class, 'place'])->middleware('throttle:10,1,sacola')->name('bag.place');
+        Route::get('/pedidos', [CityBagController::class, 'orders'])->name('orders');
+    });
+});
+
 // Loja própria pública (fatia 6): ecommerce.foxy.net.br/{slug}. Por último, para não engolir os outros endereços.
 Route::get('/{slug}/r/{token}', [ResellerPortalController::class, 'show'])->where(['slug' => '[a-z0-9-]+', 'token' => '[A-Za-z0-9]{20,40}'])
     ->middleware(['commerce.public:portal', 'throttle:60,1'])->name('storefront.portal');
@@ -301,6 +334,7 @@ Route::prefix('{slug}')->where(['slug' => '[a-z0-9-]+'])->middleware('commerce.p
     Route::post('/carrinho/atualizar', [StorefrontController::class, 'update'])->middleware('throttle:60,1')->name('cart.update');
     Route::get('/privacidade', [StorefrontController::class, 'privacy'])->name('privacy');
     Route::get('/finalizar', [StorefrontController::class, 'checkout'])->name('checkout');
-    Route::post('/finalizar', [StorefrontController::class, 'place'])->middleware('throttle:10,1')->name('place');
+    Route::post('/finalizar', [StorefrontController::class, 'place'])->middleware('throttle:10,1,finalizar')->name('place');
     Route::get('/pedido/{order}', [StorefrontController::class, 'order'])->middleware('signed')->name('order');
+    Route::post('/pedido/{order}/avaliar', [StorefrontController::class, 'review'])->middleware(['signed', 'throttle:10,1,avaliar'])->name('review');
 });

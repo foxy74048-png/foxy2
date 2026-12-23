@@ -180,6 +180,12 @@ class CommerceHost
         - **Divulgar:** em Loja própria e na tela de cada produto há "Compartilhar no WhatsApp" e "Copiar link"; o link chega com a foto, o nome e o preço.
         - Loja com carrinho: Pix (chave, nome e cidade), entregas e Publicar. O endereço é ecommerce.foxy.net.br/nome-da-loja. A cliente paga por Pix direto para a loja; confirme o pagamento no pedido.
         - O rodapé tem o aviso de Privacidade (LGPD) da loja.
+        - **Commerce da Cidade:** catálogo público com as lojas da mesma cidade, em ecommerce.foxy.net.br/cidade. Em Loja própria, marque "Aparecer no Commerce da Cidade", preencha cidade, UF e segmento e salve; a Foxy confere e aprova. A loja também precisa estar publicada. Quem não tem ponto físico marca "Não tenho ponto físico" e aparece como "só online". "Entrego no mesmo dia" (horário e dias) coloca a loja no filtro "Entrega hoje". O pedido e o pagamento continuam direto com a loja, sem comissão; o pedido do carrinho mostra "veio do Commerce da Cidade". Trocar de cidade pede nova aprovação. Antes de pedir, preencha "Quem vende" (nome, CNPJ ou CPF e endereço), que fica público no rodapé da loja porque a lei exige.
+        - **Sacola da cidade:** o comprador junta produtos de várias lojas com carrinho e fecha de uma vez; cada loja recebe o próprio pedido e o próprio Pix. Loja só catálogo continua pelo WhatsApp.
+        - **Taxa por bairro e pedido mínimo:** em Loja própria › Entrega, uma taxa por linha, como "Centro, Vila Cruz = 5,00". Com a lista preenchida, só entrega nos bairros dela.
+        - **Horário de atendimento:** aparece na loja e, na cidade, como "Aberta agora" ou "Fechada agora".
+        - **Entregadores e fretes** (menu; só loja aprovada na cidade): motoboys, agências, carros, vans e caminhões aprovados pela Foxy. Filtre pelo veículo, diga o que levar e toque em "Pedir orçamento". Num pedido pago com entrega local, use "Chamar entregador": anota quem foi chamado e abre o WhatsApp. Preço e pagamento são direto com a pessoa. Quem entrega se cadastra em ecommerce.foxy.net.br/cidade/entregador.
+        - **Avaliações** (menu, dono e gerente): só avalia quem comprou pela loja própria e teve o pedido concluído. No pedido concluído há "Pedir avaliação pelo WhatsApp". A loja responde ou contesta; quem decide esconder é a Foxy.
 
         ## Assinatura
         - Assinatura › escolha o plano › pagamento no Stripe. Assinando durante o teste grátis, a cobrança começa quando o teste acaba.

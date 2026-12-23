@@ -6,6 +6,7 @@ use App\Commerce\Access;
 use App\Commerce\Catalog\Category;
 use App\Commerce\Catalog\Money;
 use App\Commerce\Catalog\Variant;
+use App\Commerce\City\Courier;
 use App\Commerce\Finance\FinanceService;
 use App\Commerce\Insights\Csv;
 use App\Commerce\Insights\Export;
@@ -158,10 +159,13 @@ class OrderController
         return redirect()->route('commerce.orders.show', $order)->with('status', "Pedido #{$order->number} registrado.".($credit ? ' As parcelas estão em Financeiro › A receber.' : ''));
     }
 
-    public function show(Order $order): View
+    public function show(Request $request, Order $order): View
     {
+        $store = $request->attributes->get('commerce.store');
+
         return view('commerce.orders.show', [
             'order' => $order->load('items', 'customer', 'fiscalDocuments', 'receivables'),
+            'couriers' => $order->canCallCourier() && $store->inCity() ? Courier::available($store->city_slug)->get() : collect(),
             'fiscalSettings' => $fiscalSettings = \App\Commerce\Fiscal\FiscalSettings::current(),
             'fiscalProblems' => $fiscalSettings ? app(\App\Commerce\Fiscal\FiscalService::class)->problems($order, $fiscalSettings) : [],
             // Peças para troca: primeiro as do mesmo produto (outro tamanho/cor), depois o resto.

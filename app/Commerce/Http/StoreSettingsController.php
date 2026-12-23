@@ -4,11 +4,15 @@ namespace App\Commerce\Http;
 
 use App\Commerce\Accounts\AccountSync;
 use App\Commerce\Catalog\Money;
+use App\Commerce\Orders\Order;
+use App\Commerce\Stores\Store;
 use App\Platform\Audit\Audit;
 use App\Platform\Context\ExecutionContext;
 use App\Platform\Files\File;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -17,9 +21,14 @@ use Illuminate\View\View;
  */
 class StoreSettingsController
 {
+    public const STATES = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+
     public function edit(Request $request): View
     {
-        return view('commerce.store-settings', ['settings' => $request->attributes->get('commerce.store')]);
+        return view('commerce.store-settings', [
+            'settings' => $request->attributes->get('commerce.store'),
+            'cityOrders' => Order::where('source', 'cidade')->where('status', '!=', 'canceled')->count(),
+        ]);
     }
 
     public function update(Request $request): RedirectResponse
@@ -45,7 +54,28 @@ class StoreSettingsController
             'delivery.shipping_fee' => ['nullable', 'string', 'max:20'],
             'delivery.shipping_note' => ['nullable', 'string', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-        ], [], ['name' => 'nome da loja', 'pix_name' => 'nome do recebedor', 'pix_city' => 'cidade do recebedor', 'primary_color' => 'cor']);
+            'delivery.local_min' => ['nullable', 'string', 'max:20'],
+            'delivery.local_zones' => ['nullable', 'string', 'max:5000'],
+            'legal_name' => ['nullable', 'required_if_accepted:city.join', 'string', 'max:150'],
+            'legal_document' => ['nullable', 'required_if_accepted:city.join', 'string', 'max:20', 'regex:/^\D*(\d\D*){11}$|^[^0-9A-Za-z]*([0-9A-Za-z][^0-9A-Za-z]*){14}$/'],
+            'legal_address' => ['nullable', 'required_if_accepted:city.join', 'string', 'max:255'],
+            'hours' => ['nullable', 'array'],
+            'hours.*.open' => ['nullable', 'required_with:hours.*.close', 'date_format:H:i'],
+            'hours.*.close' => ['nullable', 'required_with:hours.*.open', 'date_format:H:i', 'after:hours.*.open'],
+            'city.join' => ['nullable', 'boolean'],
+            'city.name' => ['nullable', 'required_if_accepted:city.join', 'string', 'max:80', 'regex:/\pL/u'],
+            'city.state' => ['nullable', 'required_if_accepted:city.join', Rule::in(self::STATES)],
+            'city.segment' => ['nullable', 'required_if_accepted:city.join', Rule::in(array_keys(config('commerce.segments')))],
+            'city.neighborhood' => ['nullable', 'string', 'max:80'],
+            'city.online_only' => ['nullable', 'boolean'],
+            'city.same_day' => ['nullable', 'boolean'],
+            'city.same_day_until' => ['nullable', 'required_if_accepted:city.same_day', 'date_format:H:i'],
+            'city.same_day_days' => ['nullable', 'required_if_accepted:city.same_day', 'array'],
+            'city.same_day_days.*' => ['integer', 'between:1,7'],
+        ], [], [
+            'city.name' => 'cidade', 'city.state' => 'UF', 'city.segment' => 'segmento', 'city.same_day_until' => 'horário limite da entrega no dia', 'city.same_day_days' => 'dias da entrega no dia', 'city.join' => 'Commerce da Cidade', 'city.same_day' => 'entrega no mesmo dia',
+            'legal_name' => 'nome ou razão social', 'legal_document' => 'CNPJ ou CPF', 'legal_address' => 'endereço de quem vende', 'hours.*.open' => 'horário de abrir', 'hours.*.close' => 'horário de fechar',
+            'name' => 'nome da loja', 'pix_name' => 'nome do recebedor', 'pix_city' => 'cidade do recebedor', 'primary_color' => 'cor']);
 
         $d = $data['delivery'] ?? [];
         $store->fill([
@@ -55,9 +85,23 @@ class StoreSettingsController
             'delivery' => [
                 'pickup' => (bool) ($d['pickup'] ?? false), 'pickup_address' => $d['pickup_address'] ?? null,
                 'local' => (bool) ($d['local'] ?? false), 'local_fee_cents' => Money::toCents($d['local_fee'] ?? null) ?? 0, 'local_area' => $d['local_area'] ?? null,
+                'local_min_cents' => Money::toCents($d['local_min'] ?? null) ?? 0, 'local_zones' => $this->zones($d['local_zones'] ?? null),
                 'shipping' => (bool) ($d['shipping'] ?? false), 'shipping_fee_cents' => Money::toCents($d['shipping_fee'] ?? null) ?? 0, 'shipping_note' => $d['shipping_note'] ?? null,
             ],
         ]);
+
+        foreach (['legal_name', 'legal_document', 'legal_address'] as $field) {
+            if ($request->has($field)) {
+                $store->{$field} = $data[$field] ?? null;
+            }
+        }
+        if ($request->has('hours')) {
+            $store->opening_hours = collect($data['hours'] ?? [])->only(range(1, 7))->filter(fn (array $h) => filled($h['open'] ?? null))->all() ?: null;
+        }
+
+        if (isset($data['city']['join'])) {
+            $this->fillCity($store, $data['city']);
+        }
 
         if ($request->hasFile('logo')) {
             $old = $store->logo;
@@ -77,6 +121,53 @@ class StoreSettingsController
         return back()->with('status', $problem ? 'Loja salva e tirada do ar. '.$problem : 'Loja salva.');
     }
 
+    /**
+     * Taxa por bairro, uma por linha: "Centro, Vila Cruz = 5,00".
+     *
+     * @return array<int, array{name: string, fee_cents: int}>
+     */
+    private function zones(?string $text): array
+    {
+        $zones = [];
+        foreach (preg_split('/\R/', trim((string) $text), -1, PREG_SPLIT_NO_EMPTY) as $line) {
+            if (trim($line) === '') {
+                continue;
+            }
+            [$names, $fee] = array_pad(explode('=', $line, 2), 2, '');
+            $names = array_filter(array_map('trim', explode(',', $names)), fn ($n) => Str::slug($n) !== '');
+            $cents = Money::toCents($fee);
+            if ($names === [] || $cents === null || $cents < 0) {
+                throw ValidationException::withMessages(['delivery.local_zones' => 'Taxa por bairro: não entendi a linha "'.Str::limit(trim($line), 60).'". Escreva assim: Centro, Vila Cruz = 5,00']);
+            }
+            foreach ($names as $name) {
+                $zones[Str::slug($name)] = ['name' => Str::limit($name, 60, ''), 'fee_cents' => $cents];
+            }
+        }
+
+        return array_values($zones);
+    }
+
+    /**
+     * Commerce da Cidade: entrar (ou trocar de cidade, ou pedir de novo depois de uma recusa) passa pela aprovação
+     * do Foxy Admin; sair vale na hora e guarda os dados.
+     */
+    private function fillCity(Store $store, array $c): void
+    {
+        $name = trim(preg_replace('/\s+/', ' ', (string) ($c['name'] ?? '')));
+        $slug = $name !== '' && ! empty($c['state']) ? Str::slug($name).'-'.Str::lower($c['state']) : null;
+        $status = match (true) {
+            ! $c['join'] => null,
+            $store->city_status === 'approved' && $store->city_slug === $slug => 'approved',
+            default => 'pending',
+        };
+
+        $store->fill([
+            'city_status' => $status, 'city_note' => null, 'city_slug' => $slug, 'city_name' => $name ?: null, 'city_state' => $c['state'] ?? null,
+            'segment' => $c['segment'] ?? null, 'neighborhood' => $c['neighborhood'] ?? null, 'online_only' => (bool) ($c['online_only'] ?? false),
+            'same_day' => ! empty($c['same_day']) ? ['until' => $c['same_day_until'], 'days' => array_values(array_map('intval', $c['same_day_days']))] : null,
+        ]);
+    }
+
     public function publish(Request $request): RedirectResponse
     {
         $store = $request->attributes->get('commerce.store');
@@ -87,6 +178,7 @@ class StoreSettingsController
         }
 
         $store->update(['published_at' => $publish ? ($store->published_at ?? now()) : null]);
+        AccountSync::sync(ExecutionContext::current()->organization);
         Audit::record($publish ? 'commerce.store.published' : 'commerce.store.unpublished', subject: $store);
 
         return back()->with('status', $publish ? 'Loja publicada.' : 'Loja tirada do ar.');

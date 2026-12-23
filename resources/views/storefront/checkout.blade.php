@@ -12,12 +12,7 @@
             @if ($options)
                 <div>
                     <label>Entrega</label>
-                    @foreach ($options as $key => $o)
-                        <label style="font-weight:400;display:flex;gap:8px;align-items:flex-start;margin:6px 0;">
-                            <input type="radio" name="delivery" value="{{ $key }}" style="width:auto;margin-top:4px;" @checked(old('delivery', array_key_first($options)) === $key)>
-                            <span>{{ $o['label'] }} — {{ $o['fee_cents'] ? $money($o['fee_cents']) : 'grátis' }}@if ($o['detail'])<br><span class="muted">{{ $o['detail'] }}</span>@endif</span>
-                        </label>
-                    @endforeach
+                    @include('storefront._delivery', ['field' => 'delivery', 'chosen' => old('delivery')])
                 </div>
             @endif
             <div><label for="address">Endereço (para entrega ou envio)</label><textarea id="address" name="address" rows="2" maxlength="500" autocomplete="street-address">{{ old('address') }}</textarea></div>

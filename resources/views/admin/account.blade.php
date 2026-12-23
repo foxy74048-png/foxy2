@@ -44,6 +44,9 @@
             <h3 style="margin:0;">⚠️ Problemas nesta conta</h3>
             @foreach ($account->problems as $problem)
                 <div><strong>{{ $problem['label'] }}</strong><div class="helper">{{ $problem['detail'] ?? '' }}</div></div>
+                @if (! empty($problem['review_id']))
+                    <form method="POST" action="{{ route('admin.accounts.command', $account) }}" style="display:flex; gap:8px;">@csrf <input type="hidden" name="review_id" value="{{ $problem['review_id'] }}"><button class="button secondary" type="submit" name="type" value="city.keep_review">Manter avaliação</button><button class="button secondary" type="submit" name="type" value="city.hide_review">Esconder avaliação</button></form>
+                @endif
             @endforeach
             <form method="POST" action="{{ route('admin.accounts.help', $account) }}" class="stack">
                 @csrf
@@ -83,6 +86,15 @@
                     <input type="hidden" name="active" value="1"><button class="button secondary" type="submit">Tornar Parceiro Fundador</button>
                 @endif
             </form>
+
+            @if (isset($account->usage['Commerce da Cidade']))
+                <form method="POST" action="{{ route('admin.accounts.command', $account) }}">@csrf <input type="hidden" name="type" value="city.approve"><button type="submit">Aprovar no Commerce da Cidade</button></form>
+                <form method="POST" action="{{ route('admin.accounts.command', $account) }}" style="display:flex; gap:8px; align-items:end; flex-wrap:wrap;">
+                    @csrf <input type="hidden" name="type" value="city.refuse">
+                    <div><label for="city-reason">Recusar ou tirar do catálogo (a loja vê o motivo)</label><input id="city-reason" name="reason" maxlength="300" required></div>
+                    <button class="button secondary" type="submit">Recusar</button>
+                </form>
+            @endif
 
             @if ($account->status === 'suspended')
                 <form method="POST" action="{{ route('admin.accounts.command', $account) }}">@csrf <input type="hidden" name="type" value="account.unsuspend"><button type="submit">Reativar a conta</button></form>

@@ -14,4 +14,5 @@
         @include('storefront._tiles')
         <div style="margin-top:20px;">{{ $products->links() }}</div>
     @endif
+    @include('storefront._reviews')
 </x-storefront::layout>

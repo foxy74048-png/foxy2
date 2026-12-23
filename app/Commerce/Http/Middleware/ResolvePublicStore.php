@@ -36,6 +36,12 @@ class ResolvePublicStore
         $request->attributes->set('storefront.store', $store);
         view()->share('store', $store);
 
+        // Veio do Commerce da Cidade: lembra na visita, para o pedido contar de onde veio.
+        if ($store->inCity() && $request->query('via') === 'cidade') {
+            $request->session()->put('commerce_via.'.$store->id, 'cidade');
+        }
+        $request->attributes->set('storefront.via', $store->inCity() ? $request->session()->get('commerce_via.'.$store->id) : null);
+
         try {
             return $next($request);
         } finally {

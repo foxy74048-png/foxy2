@@ -342,7 +342,7 @@ class CreateDemo extends Command
         DB::transaction(function () use ($organizationId) {
             foreach ([
                 'commerce_fiscal_documents', 'commerce_listing_variants', 'commerce_listings', 'commerce_channel_connections',
-                'commerce_order_items', 'commerce_orders', 'commerce_customers', 'commerce_stock_movements', 'commerce_stock_levels',
+                'commerce_reviews', 'commerce_order_items', 'commerce_orders', 'commerce_customers', 'commerce_stock_movements', 'commerce_stock_levels',
                 'commerce_kit_components', 'commerce_product_images', 'commerce_variants', 'commerce_products', 'commerce_categories',
                 'files', 'invitations', 'memberships', 'subscriptions', 'commerce_stores', 'audit_entries',
                 // O que a Foxy AI e o Foxy Admin possam ter ligado à loja demo (promoções, créditos, conversas...).

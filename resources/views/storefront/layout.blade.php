@@ -75,6 +75,7 @@
 </header>
 <main>
     <div class="wrap">
+        @if (! $bare && request()->attributes->get('storefront.via') === 'cidade')<p style="margin:0 0 16px;"><a href="{{ route('commerce.city.show', $store->city_slug) }}">← Lojas de {{ $store->cityLabel() }}</a>@unless ($store->isCatalog()) · <a href="{{ route('commerce.city.bag', $store->city_slug) }}">Sacola da cidade</a>@endunless</p>@endif
         @if (session('status'))<div class="alert ok">{{ session('status') }}</div>@endif
         @if ($errors->any())<div class="alert err">{{ $errors->first() }}</div>@endif
         {{ $slot }}
@@ -84,6 +85,8 @@
     <div class="wrap">
         <strong>{{ $store->name }}</strong>@if ($store->about) — {{ $store->about }}@endif
         @if ($store->whatsapp)<div>WhatsApp: {{ $store->whatsapp }}</div>@endif
+        @if ($store->isIdentified())<div>{{ $store->legal_name }} · CNPJ/CPF {{ $store->legal_document }} · {{ $store->legal_address }}</div>@endif
+        @if ($store->opening_hours)<div>Atendimento: {{ $store->hoursLabel() }}</div>@endif
         <div style="margin-top:6px;"><a href="{{ route('commerce.storefront.privacy', $store->slug) }}" style="color:inherit;">Privacidade</a> · Loja feita com Foxy Commerce</div>
     </div>
 </footer>

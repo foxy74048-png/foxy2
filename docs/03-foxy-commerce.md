@@ -202,6 +202,12 @@ placed ──► awaiting_payment ──► paid ──► in_fulfillment ──
 
 **Passos que só o responsável faz (deixados para o fim, sem travar o resto):** conta de desenvolvedor/app no Mercado Livre (e depois Shopee/Magalu), produto e preços do Commerce no Stripe, bucket S3, provedor fiscal na fase 4.
 
+### Commerce da Cidade (decidido em 2026-12-23)
+
+**Dor:** lojas locais estão fechando porque não aguentam concorrer com os grandes e-commerces. **Resposta:** um catálogo por cidade com várias lojas, para o morador pedir em casa e o lojista ter renda mesmo sem o ponto físico. É mais um canal do mesmo produto: o hub multicanal continua igual. A briga não é por preço, e sim por entrega no dia, troca perto e atendimento de gente. Sem comissão, e a Foxy não recebe o dinheiro do comprador (5.4). Restaurantes continuam fora.
+
+Etapas: 1 ✔ catálogo, busca e aprovação; 2 ✔ taxa por bairro, horário, pedido mínimo e identificação de quem vende; 3 ✔ sacola com várias lojas e avaliações. 4 ✔ entregadores e fretes (pedido da dona no mesmo dia): cadastro aprovado pela Foxy, que só apresenta o contato; não contrata, não define preço ou rota e não passa o dinheiro. **Primeira cidade: Poços de Caldas - MG.** Preço fica para depois (decisão da dona). Em aberto: termos de uso revisados por advogado antes de abrir ao público.
+
 ## 11. Próxima etapa
 
 Próximo passo: aprovar o **recorte do Core** (o que entra de Identity/Membership/Billing) e a **arquitetura do Commerce** (módulos, tabelas, contrato de canal, filas, rotas) em `09-commerce-arquitetura.md`. Código só depois dessa aprovação.

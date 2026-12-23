@@ -73,6 +73,7 @@ class Order extends Model
     protected $table = 'commerce_orders';
 
     protected $fillable = [
+        'source', 'courier_id', 'courier_name',
         'number', 'channel', 'external_id', 'customer_id', 'status', 'payment_method', 'subtotal_cents', 'discount_cents',
         'shipping_cents', 'fee_cents', 'total_cents', 'cost_cents', 'tracking_code', 'notes', 'created_by', 'placed_at',
         'paid_at', 'shipped_at', 'completed_at', 'canceled_at', 'reserved_until',
@@ -149,6 +150,12 @@ class Order extends Model
     public function isFull(): bool
     {
         return $this->shipping_method === 'full';
+    }
+
+    /** Entrega na cidade ainda por fazer: a loja pode chamar um entregador do Commerce da Cidade. */
+    public function canCallCourier(): bool
+    {
+        return $this->shipping_method === 'local' && in_array($this->status, ['paid', 'in_fulfillment', 'shipped'], true);
     }
 
     /** Etapa na expedição: para separar, separando, conferido (pronto para despachar). */

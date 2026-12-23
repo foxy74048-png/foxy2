@@ -6,7 +6,7 @@
     @include('commerce.status')
 
     <div class="grid cards">
-        <div class="card"><div class="muted">Situação</div><h2 style="margin:4px 0;font-size:1.2rem;">{{ $order->statusLabel() }}</h2><div class="helper">{{ $order->channelLabel() }}{{ $order->external_id ? ' · '.$order->external_id : '' }}</div></div>
+        <div class="card"><div class="muted">Situação</div><h2 style="margin:4px 0;font-size:1.2rem;">{{ $order->statusLabel() }}</h2><div class="helper">{{ $order->channelLabel() }}{{ $order->source === 'cidade' ? ' · veio do Commerce da Cidade' : '' }}{{ $order->external_id ? ' · '.$order->external_id : '' }}</div></div>
         <div class="card"><div class="muted">Total</div><h2 style="margin:4px 0;">{{ $money($order->total_cents) }}</h2><div class="helper">{{ \App\Commerce\Orders\Order::PAYMENT_METHODS[$order->payment_method] ?? 'pagamento não informado' }}</div></div>
         <div class="card"><div class="muted">Lucro bruto</div><h2 style="margin:4px 0;">{{ $order->status === 'canceled' ? '—' : $money($order->profitCents()) }}</h2><div class="helper">taxas {{ $money($order->fee_cents) }} · custo {{ $money($order->cost_cents) }}</div></div>
         <div class="card"><div class="muted">Cliente</div><h2 style="margin:4px 0;font-size:1.1rem;">@if ($order->customer)<a href="{{ route('commerce.customers.show', $order->customer) }}">{{ $order->customer->name }}</a>@else — @endif</h2><div class="helper">{{ $order->customer?->phone }}</div></div>
@@ -20,6 +20,24 @@
             @if ($order->isFull())<div class="helper">Full: o marketplace separa e envia do armazém dele; o estoque da loja não muda.</div>@endif
             @if (in_array($order->status, ['paid', 'in_fulfillment'], true) && ! $order->isFull())
                 <div style="margin-top:8px;">@if ($order->checked_at)<span class="badge success">Conferido {{ $order->checked_at->format('d/m H:i') }}</span>@else<a class="button secondary" href="{{ route('commerce.fulfillment.check', $order) }}">Conferir com o leitor</a>@endif</div>
+            @endif
+        </div>
+    @endif
+
+    @if ($order->channel === 'loja' && $order->status === 'completed' && ($digits = preg_replace('/\D/', '', (string) $order->customer?->phone)) !== '')
+        <div class="card" style="margin-top:16px;"><a class="button secondary" target="_blank" rel="noopener" href="https://wa.me/{{ strlen($digits) <= 11 ? '55'.$digits : $digits }}?text={{ rawurlencode('Olá! Obrigado pela compra na '.$currentStore->name.'. Pode contar como foi? '.\App\Commerce\Storefront\PlaceOrder::url($currentStore, $order)) }}">Pedir avaliação pelo WhatsApp</a></div>
+    @endif
+
+    @if ($couriers->isNotEmpty() || $order->courier_name)
+        <div class="card" style="margin-top:16px;">
+            <strong>Entregador</strong>@if ($order->courier_name): {{ $order->courier_name }}@endif
+            @if ($couriers->isNotEmpty())
+                <form method="POST" action="{{ route('commerce.orders.courier', $order) }}" target="_blank" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:8px;">
+                    @csrf
+                    <div><label for="courier_id">Chamar entregador</label><select id="courier_id" name="courier_id">@foreach ($couriers as $c)<option value="{{ $c->id }}" @selected($order->courier_id === $c->id)>{{ $c->name }} ({{ $c->vehiclesLabel() }})</option>@endforeach</select></div>
+                    <button type="submit">Abrir o WhatsApp</button>
+                </form>
+                <div class="helper">A mensagem leva só o bairro. Passe a rua e o telefone do cliente depois que a pessoa aceitar.</div>
             @endif
         </div>
     @endif

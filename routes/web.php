@@ -67,6 +67,9 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/comunicados/{announcement}/teste', [AnnouncementController::class, 'test'])->middleware('throttle:10,1')->name('announcements.test');
     Route::post('/comunicados/{announcement}/enviar', [AnnouncementController::class, 'send'])->name('announcements.send');
     Route::post('/comunicados/{announcement}/cancelar', [AnnouncementController::class, 'cancel'])->name('announcements.cancel');
+    // Entregadores do Commerce da Cidade (a tela é do Commerce, dono dos dados).
+    Route::get('/entregadores', [\App\Commerce\Http\CourierAdminController::class, 'index'])->name('couriers');
+    Route::post('/entregadores/{courier}', [\App\Commerce\Http\CourierAdminController::class, 'decide'])->middleware('throttle:60,1')->name('couriers.decide');
     Route::get('/ideias', [InsightController::class, 'index'])->name('insights');
     Route::post('/ideias/{insight}', [InsightController::class, 'update'])->name('insights.update');
 });

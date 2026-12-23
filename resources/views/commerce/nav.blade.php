@@ -7,6 +7,7 @@
 @if (\App\Commerce\Access::allows($currentMembership, 'commerce.orders.manage'))
     <x-core::nav-link href="{{ route('commerce.orders') }}" :active="request()->routeIs('commerce.orders*')" icon="send">Pedidos</x-core::nav-link>
     <x-core::nav-link href="{{ route('commerce.fulfillment') }}" :active="request()->routeIs('commerce.fulfillment*')" icon="send">Expedição</x-core::nav-link>
+    <x-core::nav-link href="{{ route('commerce.couriers') }}" :active="request()->routeIs('commerce.couriers*')" icon="send">Entregadores e fretes</x-core::nav-link>
     <x-core::nav-link href="{{ route('commerce.customers') }}" :active="request()->routeIs('commerce.customers*')" icon="users">Clientes</x-core::nav-link>
     <x-core::nav-link href="{{ route('commerce.consignments') }}" :active="request()->routeIs('commerce.consignments*')" icon="copy">Consignação (maletas)</x-core::nav-link>
     <x-core::nav-link href="{{ route('commerce.selections') }}" :active="request()->routeIs('commerce.selections*')" icon="send">Seleções para clientes</x-core::nav-link>
@@ -33,6 +34,7 @@
 @if (\App\Commerce\Access::allows($currentMembership, 'commerce.store.manage'))
     <x-core::nav-link href="{{ route('commerce.fiscal.settings') }}" :active="request()->routeIs('commerce.fiscal.*')" icon="settings">Nota fiscal</x-core::nav-link>
     <x-core::nav-link href="{{ route('commerce.store.settings') }}" :active="request()->routeIs('commerce.store.*')" icon="home">Loja própria</x-core::nav-link>
+    <x-core::nav-link href="{{ route('commerce.reviews') }}" :active="request()->routeIs('commerce.reviews*')" icon="sparkles">Avaliações</x-core::nav-link>
 @endif
 @if (\App\Commerce\Access::allows($currentMembership, 'commerce.team.view'))
     <x-core::nav-link href="{{ route('commerce.team') }}" :active="request()->routeIs('commerce.team*')" icon="users">Equipe</x-core::nav-link>
