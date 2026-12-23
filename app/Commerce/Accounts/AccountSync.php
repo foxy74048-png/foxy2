@@ -4,6 +4,7 @@ namespace App\Commerce\Accounts;
 
 use App\Commerce\Billing\Plans;
 use App\Commerce\City\Review;
+use App\Commerce\Commerce;
 use App\Commerce\Stores\Store;
 use App\Platform\Memberships\Membership;
 use App\Platform\Organizations\Organization;
@@ -15,8 +16,12 @@ use App\Platform\Products\ProductAccount;
  */
 class AccountSync
 {
-    public static function sync(Organization $organization): ProductAccount
+    /** null = loja de demonstração: não é cliente, não entra nos números da Foxy. */
+    public static function sync(Organization $organization): ?ProductAccount
     {
+        if (Commerce::isDemo($organization)) {
+            return null;
+        }
         $store = Store::withoutGlobalScopes()->where('organization_id', $organization->getKey())->first();
         $owner = Membership::active()->where('organization_id', $organization->getKey())->where('role', 'owner')
             ->with('user')->oldest()->first()?->user;

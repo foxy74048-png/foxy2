@@ -47,6 +47,7 @@ class PlaceOrder
 
         return $this->orders->place([
             'channel' => 'loja',
+            'only_available' => true, // confere de novo com o saldo travado
             'source' => $source,
             'customer' => array_filter(['name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'] ?? null, 'city' => $data['city'] ?? null]),
             'items' => $lines->map(fn ($l) => ['variant' => $l['variant'], 'quantity' => $l['quantity']])->all(),
@@ -61,6 +62,9 @@ class PlaceOrder
     /** E-mails do pedido (depois de gravado): dono da loja e comprador. */
     public function notify(Store $store, Order $order, ?string $buyerEmail): void
     {
+        if ($store->isDemo()) {
+            return;
+        }
         $owner = Membership::active()->where('organization_id', $store->organization_id)->where('role', 'owner')->with('user')->first()?->user;
         $owner?->notify(new StorefrontOrderNotification($store->name, $order, route('commerce.orders.show', $order), forOwner: true));
         if ($buyerEmail) {

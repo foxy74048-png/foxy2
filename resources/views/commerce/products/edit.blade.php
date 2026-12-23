@@ -160,7 +160,7 @@
         @endif
         <form method="POST" action="{{ route('commerce.products.images', $product) }}" enctype="multipart/form-data" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
             @csrf
-            <input type="file" name="images[]" accept="image/jpeg,image/png,image/webp" multiple required aria-label="Escolher fotos" style="width:auto;max-width:340px;">
+            <input type="file" name="images[]" accept="image/jpeg,image/png,image/webp" data-shrink multiple required aria-label="Escolher fotos" style="width:auto;max-width:340px;">
             @if ($imageOptions)<span class="muted">Estas fotos são de:</span> <span style="width:220px;">{!! $optionSelect(null, 'option', 'Variação das fotos novas') !!}</span>@endif
             <button type="submit" class="secondary">Enviar fotos</button>
         </form>
@@ -180,4 +180,5 @@
         @csrf
         <button type="submit" class="secondary">{{ $product->status === 'archived' ? 'Reativar produto' : 'Desativar produto' }}</button>
     </form>
+    @include('commerce._shrink')
 </x-core::layout>

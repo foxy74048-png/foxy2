@@ -1,5 +1,5 @@
 {{-- Página de impressão (lista de separação, etiquetas): sem menu, botão de imprimir que some no papel. --}}
-@props(["title" => "", "css" => ""])
+@props(["title" => "", "css" => "", "back" => null, "backLabel" => "Voltar à expedição"])
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -22,7 +22,7 @@
 <body>
     <div class="print-bar">
         <button type="button" onclick="window.print()">Imprimir</button>
-        <a class="button secondary" href="{{ route('commerce.fulfillment') }}">Voltar à expedição</a>
+        <a class="button secondary" href="{{ $back ?? route('commerce.fulfillment') }}">{{ $backLabel }}</a>
         @if (session('status'))<span class="alert success" style="margin:0;">{{ session('status') }}</span>@endif
         @if ($errors->any())<span class="alert error" style="margin:0;">{{ $errors->first() }}</span>@endif
     </div>

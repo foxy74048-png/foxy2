@@ -49,8 +49,33 @@ return [
     */
     'segments' => [
         'moda' => 'Moda', 'calcados' => 'Calçados e acessórios', 'infantil' => 'Infantil', 'beleza' => 'Beleza e perfumaria',
-        'casa' => 'Casa e decoração', 'presentes' => 'Presentes e papelaria', 'pet' => 'Pet', 'eletronicos' => 'Eletrônicos e celulares',
-        'esportes' => 'Esportes', 'ferramentas' => 'Ferramentas e construção', 'outros' => 'Outros',
+        'casa' => 'Casa e decoração', 'moveis' => 'Móveis e eletrodomésticos', 'ferramentas' => 'Material de construção', 'eletronicos' => 'Eletrônicos e celulares',
+        'autopecas' => 'Autopeças e acessórios', 'mercado' => 'Mercado e mercearia', 'agro' => 'Agropecuária e jardim', 'pet' => 'Pet', 'presentes' => 'Presentes e papelaria',
+        'livros' => 'Livros e material escolar', 'otica' => 'Ótica e relojoaria', 'esportes' => 'Esportes', 'outros' => 'Outros',
+    ],
+
+    /*
+    | Palavras da busca por segmento, sem acento e no singular. terms = a palavra vale para a loja toda ("sapato" mostra
+    | a loja de calçados). may_have = se nenhum produto tiver a palavra, sugere perguntar a essas lojas.
+    */
+    'segment_words' => [
+        'moda' => ['terms' => 'roupa moda vestuario', 'may_have' => 'vestido blusa camisa camiseta calca saia short bermuda jaqueta casaco moletom pijama lingerie cueca meia'],
+        'calcados' => ['terms' => 'sapato calcado', 'may_have' => 'tenis sandalia bota chinelo sapatilha salto cinto bolsa mochila carteira'],
+        'infantil' => ['terms' => 'infantil crianca bebe', 'may_have' => 'brinquedo boneca carrinho body mamadeira fralda jogo'],
+        'beleza' => ['terms' => 'beleza perfumaria cosmetico', 'may_have' => 'perfume maquiagem batom shampoo creme hidratante esmalte sabonete'],
+        'casa' => ['terms' => 'decoracao utilidade', 'may_have' => 'vaso tapete cortina almofada panela copo prato toalha lencol manta luminaria abajur'],
+        'moveis' => ['terms' => 'movel eletrodomestico', 'may_have' => 'sofa cama colchao mesa cadeira armario guarda geladeira fogao micro ventilador estante'],
+        'ferramentas' => ['terms' => 'material construcao ferramenta ferragem obra reforma', 'may_have' => 'cimento areia tijolo telha piso azulejo argamassa tinta pincel rolo cano tubo torneira registro fio cabo tomada lampada disjuntor parafuso prego broca furadeira martelo trena porta janela'],
+        'eletronicos' => ['terms' => 'eletronico celular informatica', 'may_have' => 'carregador fone capinha pelicula cabo mouse teclado notebook televisao caixa'],
+        'autopecas' => ['terms' => 'autopeca automotivo', 'may_have' => 'pneu bateria oleo filtro pastilha farol lampada palheta retrovisor capacete'],
+        'mercado' => ['terms' => 'mercado mercearia alimento', 'may_have' => 'arroz feijao cafe acucar leite queijo doce bebida agua sabao detergente limpeza'],
+        'agro' => ['terms' => 'agropecuaria jardim jardinagem', 'may_have' => 'racao adubo semente muda vaso terra mangueira enxada veneno planta'],
+        'pet' => ['terms' => 'pet cachorro gato', 'may_have' => 'racao coleira casinha areia brinquedo petisco comedouro'],
+        'presentes' => ['terms' => 'presente papelaria', 'may_have' => 'caderno caneta embalagem cartao laco vela caixa'],
+        'livros' => ['terms' => 'livro escolar livraria material', 'may_have' => 'caderno lapis caneta mochila estojo dicionario'],
+        'otica' => ['terms' => 'otica relojoaria', 'may_have' => 'oculos lente relogio pulseira armacao'],
+        'esportes' => ['terms' => 'esporte fitness', 'may_have' => 'bola chuteira bicicleta halter tenis raquete barraca luva'],
+        'outros' => ['terms' => '', 'may_have' => ''],
     ],
     // Cidades em preparação: mostram "em breve" até a primeira loja entrar no ar.
     'cities_opening' => ['pocos-de-caldas-mg' => 'Poços de Caldas - MG'],

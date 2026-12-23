@@ -268,3 +268,43 @@ Pedido da dona após novos lojistas interessados: fazer tudo o que não depende 
 - **Loja aprovada na cidade:** `/app/entregadores` (filtro por veículo, orçamento pelo WhatsApp) e "Chamar entregador" no pedido pago com entrega local (`courier_id`, `courier_name`). A mensagem leva só o bairro do comprador.
 - **Morador:** `/cidade/{cidade}/entregadores` mostra só quem aceitou ficar público.
 - **Limites de propósito:** sem corrida automática, preço, rota ou pagamento pela Foxy. Documentos não são guardados; a pessoa declara que está regular e a Foxy confere na aprovação.
+
+## Pedidos dos moradores, guia da loja e demonstração (2026-12-23)
+
+- **`City\CityRequest` (`commerce_city_requests`, sem organização):** o morador diz o que procura em `/cidade/{cidade}/procuro` (aceite, até 5 abertos por WhatsApp, vale 7 dias, apagado 30 dias depois do vencimento pelo agendador). Acompanha e apaga por link assinado. Loja aprovada vê em `/app/estao-procurando` (só primeiro nome e bairro) e responde pelo WhatsApp; o número não aparece na lista nem na planilha. Admin › O que procuram (`/admin/o-que-procuram`): vê a procura por cidade e apaga pedido impróprio.
+- **Busca da cidade:** ignora acento e ordem das palavras (compara os nomes em PHP, igual nos dois bancos), preço máximo (`ate`) e `ordem=preco`.
+- **`Stores\SetupGuide`:** o que falta para vender. No Painel só para loja sem publicação e sem pedidos; em Loja própria, sempre.
+- **Cartaz:** `/app/loja/cartaz`, folha A4 com o QR Code da loja.
+- **Demonstração:** `php artisan commerce:cidade-demo [--senha=] [--whatsapp=] [--fresh]` cria seis lojas fictícias em `/cidade/pocos-de-caldas-exemplo-mg`. A organização tem `external_ref` começando com `demo-cidade-` (`Commerce::isDemo`): não vai para o Foxy Admin, não envia e-mail de pedido, mostra o aviso e `noindex`, e o Pix é inválido. `--fresh` apaga só essas lojas.
+- **No deploy:** migration, `commerce:raposa` e, se quiser mostrar no endereço público, `commerce:cidade-demo`.
+
+## Estoque: compras simultâneas e cliques repetidos (2026-12-23)
+
+- **Mesma última peça:** pedido da loja própria e da sacola passa `only_available`; `StockService::assertAvailable` trava os saldos dentro da transação e soma variantes repetidas e peças de kit. Balcão, WhatsApp e marketplaces continuam podendo ficar negativos (a venda já aconteceu).
+- **Situação relida com trava** em pagar, avançar, cancelar, trocar, acertar maleta e lançar/acertar remessa: dois cliques não mexem duas vezes. Reserva vencida só cancela se ainda não foi paga.
+- **Pagar e cancelar usam os movimentos do pedido** (`sellReserved`, `undo`), não a composição atual do kit.
+- **Finalizar** usa trava de sessão (`->block()`); o segundo clique mostra o mesmo pedido.
+- Full não aceita "Trocar peça" (a peça não sai do estoque da loja).
+
+## Commerce da Cidade: perto de mim e compra simples (2026-12-23)
+
+- **Lugar da loja:** `commerce_stores.latitude/longitude`, por "Estou na loja agora" ou coordenadas coladas (`City\Place::parse`, só Brasil). Loja só online é guardada com 2 casas (cerca de 1 km) e a distância não aparece. Sem lugar, a loja continua na página da cidade, mas não em "Perto de mim".
+- **Lugar do morador (`City\Place`):** só se tocar no botão. Vai por POST, fica na sessão com 3 casas (cerca de 100 m) e some com ela; não vai para URL, pedido nem lojas. Sem serviço de mapa externo. Distância em linha reta.
+- **`CityCatalog::stores($city, $place)`:** quadrado no banco e haversine no PHP; inclui a cidade vizinha. A demonstração nunca se mistura e usa `Commerce::DEMO_CENTER`.
+- **Busca:** `commerce_products.search_text` (nome, marca e categoria sem acento, com singular; `City\SearchText`), mantido ao salvar produto ou renomear categoria. **Alteração em massa por query precisa atualizar `search_text`.** `config('commerce.segment_words')`: `terms` traz a loja toda, `may_have` sugere a quem perguntar.
+- **Desempenho:** o número de consultas não cresce com o número de lojas (teste em `CityNearbyTest`). `StockService::availability(..., manyStores: true)` é só para o catálogo da cidade.
+- **Sacola única:** quem vem da cidade adiciona direto na sacola da cidade, com quantidades editáveis; junta lojas de cidades vizinhas. Quantidade mudada ao finalizar volta para conferir o total. Nome, WhatsApp, e-mail e endereço ficam na sessão para a próxima compra.
+- **Pedido às lojas** aceita uma lista de até 1000 letras.
+- **Lojista:** `/app/produtos/celular` (foto, nome, preço, quantidade, tamanhos). `commerce._shrink` diminui a foto no navegador e tira o GPS dela. `commerce_stores.simple_menu`: ligado em loja nova; as que já existiam seguem com o menu completo.
+- **Segurança:** `SecurityHeaders` em todo o endereço do Commerce (sem iframe de outro site, `nosniff`, localização só na própria página).
+
+## PROPOSTA, ainda não aprovada: nota fiscal na cidade e devolução (2026-12-23)
+
+**Nota hoje:** só NF-e (modelo 55), Simples, pelo Focus NFe. O pedido da loja própria não consegue emitir: o checkout não pede CPF e guarda o endereço num texto só, e a NF-e exige os campos separados.
+
+**Regras consultadas (confirmar com contador):**
+- RICMS/MG 2023, Anexo V, art. 27, § 5º: NFC-e pode substituir a NF-e na entrega em domicílio a consumidor final, se a loja só vende dentro do estado. § 1º: exige credenciamento na SEF. § 6º, V: a vedação do e-commerce é para estabelecimento não varejista. Art. 40: cancelar NFC-e só se a mercadoria não circulou.
+- MEI, a partir de 01/01/2027: Resoluções CGSN 190, 195 e 196/2026 (nota por venda, documento mensal consolidado ou a DASN-Simei para pessoa física). Lido em fontes secundárias; falta conferir o texto oficial.
+- CDC, art. 49, e Decreto 7.962/2013, art. 5º: desistência em 7 dias pela mesma ferramenta da compra, com confirmação imediata do recebimento.
+
+**Etapas:** (1) devolução com estoque e dinheiro; (2) endereço em campos e CPF opcional no checkout; (3) relatório mensal do MEI; (4) NFC-e; (5) nota de devolução ligada à original.

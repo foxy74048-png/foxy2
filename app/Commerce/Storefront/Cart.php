@@ -25,6 +25,12 @@ class Cart
         return session($this->key($store), []);
     }
 
+    /** @return string[] lojas em que esta pessoa tem alguma coisa no carrinho */
+    public function storeIds(): array
+    {
+        return array_keys(array_filter((array) session('loja', []), fn ($s) => ! empty($s['cart'])));
+    }
+
     public function count(Store $store): int
     {
         return array_sum($this->raw($store));

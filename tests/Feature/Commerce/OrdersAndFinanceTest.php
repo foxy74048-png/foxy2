@@ -192,6 +192,66 @@ class OrdersAndFinanceTest extends TestCase
         $this->assertSame(8, $this->available('CAM-M')); // 9 em estoque (1 saiu na primeira troca) − 1 reservada
     }
 
+    /** Duas telas abertas no mesmo pedido: a segunda tem a situação antiga na memória. */
+    public function test_clique_repetido_nao_mexe_duas_vezes_no_estoque(): void
+    {
+        $order = $this->place(['channel' => 'whatsapp', 'items' => [['variant' => $this->v['BONE'], 'quantity' => 3]]]);
+        $stale = [$order->replicate()->setRawAttributes($order->getAttributes(), true), clone $order, clone $order];
+        $this->inStore(fn () => $this->service()->markPaid($order));
+        $this->assertRefused(fn () => $this->service()->markPaid($stale[1]));
+        $this->assertSame(7, $this->onHand('BONE'));
+        $this->assertRefused(fn () => $this->service()->cancel($stale[2], 'prazo', onlyUnpaid: true)); // pagou na hora em que a reserva vencia
+        $this->assertSame('paid', $order->fresh()->status);
+
+        $again = clone $order;
+        $this->inStore(fn () => $this->service()->cancel($order));
+        $this->assertRefused(fn () => $this->service()->cancel($again));
+        $this->assertSame(10, $this->onHand('BONE'));
+        $this->assertSame(10, $this->available('BONE'));
+    }
+
+    public function test_kit_alterado_depois_do_pedido_devolve_as_pecas_certas(): void
+    {
+        $kit = $this->inStore(fn () => app(\App\Commerce\Catalog\CatalogService::class)->createKit(['name' => 'Kit', 'price_cents' => 9000, 'sku' => 'KITX'], [$this->v['BONE']->id => 1, $this->v['CAM-P']->id => 1])->variants()->sole());
+        $paid = $this->place(['channel' => 'whatsapp', 'paid' => true, 'items' => [['variant' => $kit, 'quantity' => 2]]]);
+        $waiting = $this->place(['channel' => 'whatsapp', 'items' => [['variant' => $kit, 'quantity' => 1]]]);
+        $this->inStore(fn () => \App\Commerce\Catalog\KitComponent::where('kit_variant_id', $kit->id)->where('component_variant_id', $this->v['CAM-P']->id)->update(['component_variant_id' => $this->v['CAM-M']->id]));
+
+        $this->inStore(fn () => $this->service()->markPaid($waiting));
+        $this->assertSame([7, 7, 10], [$this->onHand('BONE'), $this->onHand('CAM-P'), $this->onHand('CAM-M')]);
+        $this->inStore(fn () => $this->service()->cancel($paid));
+        $this->assertSame([9, 9, 10], [$this->onHand('BONE'), $this->onHand('CAM-P'), $this->onHand('CAM-M')]);
+        $this->assertSame(9, $this->available('CAM-P'));
+    }
+
+    public function test_loja_online_nao_vende_a_mesma_peca_duas_vezes_mas_o_balcao_pode(): void
+    {
+        $kit = $this->inStore(fn () => app(\App\Commerce\Catalog\CatalogService::class)->createKit(['name' => 'Kit', 'price_cents' => 9000, 'sku' => 'KITX'], [$this->v['BONE']->id => 6])->variants()->sole());
+        // Separados cabem no estoque de 10; juntos precisam de 11.
+        $items = [['variant' => $kit, 'quantity' => 1], ['variant' => $this->v['BONE'], 'quantity' => 5]];
+        $this->assertRefused(fn () => $this->service()->place(['channel' => 'loja', 'only_available' => true, 'items' => $items]));
+        $this->assertSame(0, $this->inStore(fn () => Order::count()));
+        $this->assertSame(10, $this->available('BONE'));
+        $this->place(['channel' => 'balcao', 'paid' => true, 'items' => $items]); // venda já feita na mão: registra e fica negativo
+        $this->assertSame(-1, $this->onHand('BONE'));
+    }
+
+    private function service(): \App\Commerce\Orders\OrderService
+    {
+        return app(\App\Commerce\Orders\OrderService::class);
+    }
+
+    private function assertRefused(callable $action): void
+    {
+        try {
+            $this->inStore($action);
+        } catch (\Illuminate\Validation\ValidationException) {
+            $this->addToAssertionCount(1);
+
+            return;
+        }
+        $this->fail('Deveria ter sido recusado.');
+    }
     public function test_reserva_vencida_cancela_e_solta_as_pecas(): void
     {
         $order = $this->place(['channel' => 'whatsapp', 'items' => [['variant' => $this->v['BONE'], 'quantity' => 4]]]);

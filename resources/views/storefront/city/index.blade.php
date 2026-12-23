@@ -2,6 +2,7 @@
     <h1>Compre das lojas da sua cidade, sem sair de casa</h1>
     <p class="muted">Escolha a cidade para ver as lojas e os produtos.</p>
     @if (session('status'))<div class="card" role="status" style="margin-bottom:16px;">{{ session('status') }}</div>@endif
+    @if ($cities->isNotEmpty())@include('storefront.city._near', ['city' => null, 'place' => null])@endif
     @if ($cities->isEmpty() && ! $opening)
         <div class="card">Estamos reunindo as primeiras lojas. Tem uma loja? <a href="{{ route('commerce.city.merchants') }}">Veja como participar</a>.</div>
     @else

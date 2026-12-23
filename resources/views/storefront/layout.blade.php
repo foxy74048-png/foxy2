@@ -10,6 +10,7 @@
     @php($ogDescription = \Illuminate\Support\Str::limit($description ?: ($store->about ?: ($store->isCatalog() ? 'Veja o catálogo e peça pelo WhatsApp.' : 'Compre online.')), 200))
     @php($ogImage = $image ?: $store->logo?->url())
     @php($ogImage = $ogImage && ! str_starts_with($ogImage, 'http') ? url($ogImage) : $ogImage)
+    @if ($store->isDemo() && ! $bare)<meta name="robots" content="noindex">@endif
     @if ($bare)<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">@endif
     <meta name="description" content="{{ $ogDescription }}">
     <meta property="og:type" content="{{ $title ? 'product' : 'website' }}">
@@ -60,6 +61,7 @@
     </style>
 </head>
 <body>
+@if ($store->isDemo())<div role="note" style="background:#fff3cd;color:#5c4400;text-align:center;padding:8px 16px;font-size:.9rem;"><strong>Demonstração.</strong> Loja e produtos fictícios. Não pague e não use seus dados reais.</div>@endif
 <header class="top">
     <div class="wrap">
         <a class="brand" href="{{ $store->isPublished() ? route('commerce.storefront.home', $store->slug) : '#' }}">@if ($store->logo)<img src="{{ $store->logo->url() }}" alt="">@endif<span>{{ $store->name }}</span></a>
@@ -75,7 +77,7 @@
 </header>
 <main>
     <div class="wrap">
-        @if (! $bare && request()->attributes->get('storefront.via') === 'cidade')<p style="margin:0 0 16px;"><a href="{{ route('commerce.city.show', $store->city_slug) }}">← Lojas de {{ $store->cityLabel() }}</a>@unless ($store->isCatalog()) · <a href="{{ route('commerce.city.bag', $store->city_slug) }}">Sacola da cidade</a>@endunless</p>@endif
+        @if (! $bare && request()->attributes->get('storefront.via') === 'cidade')@php($backCity = \App\Commerce\City\CityCatalog::returnCity($store))<p style="margin:0 0 16px;"><a href="{{ route('commerce.city.show', $backCity) }}">← {{ $backCity === $store->city_slug ? 'Lojas de '.$store->cityLabel() : 'Voltar às lojas' }}</a>@unless ($store->isCatalog()) · <a href="{{ route('commerce.city.bag', $backCity) }}">Sacola da cidade</a>@endunless</p>@endif
         @if (session('status'))<div class="alert ok">{{ session('status') }}</div>@endif
         @if ($errors->any())<div class="alert err">{{ $errors->first() }}</div>@endif
         {{ $slot }}

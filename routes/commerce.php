@@ -12,6 +12,8 @@ use App\Commerce\Http\ListingImportController;
 use App\Commerce\Http\QuestionController;
 use App\Commerce\Http\ChannelController;
 use App\Commerce\Http\ConsignmentController;
+use App\Commerce\Http\CityPlaceController;
+use App\Commerce\Http\CityRequestController;
 use App\Commerce\Http\CourierController;
 use App\Commerce\Http\CustomerController;
 use App\Commerce\Http\DashboardController;
@@ -23,12 +25,14 @@ use App\Commerce\Http\InvitationController;
 use App\Commerce\Http\ListingController;
 use App\Commerce\Http\OrderController;
 use App\Commerce\Http\ProductController;
+use App\Commerce\Http\QuickProductController;
 use App\Commerce\Http\ProfileController;
 use App\Commerce\Http\ReportController;
 use App\Commerce\Http\ResellerPortalController;
 use App\Commerce\Http\SelectionController;
 use App\Commerce\Http\StockController;
 use App\Commerce\Http\StoreController;
+use App\Commerce\Http\StoreCityRequestController;
 use App\Commerce\Http\StoreCourierController;
 use App\Commerce\Http\StorefrontController;
 use App\Commerce\Http\StoreSettingsController;
@@ -95,6 +99,8 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
         Route::middleware('commerce.can:commerce.store.manage')->group(function () {
             Route::get('/loja', [StoreSettingsController::class, 'edit'])->name('store.settings');
             Route::post('/loja', [StoreSettingsController::class, 'update'])->name('store.settings.update');
+            Route::post('/loja/menu', [StoreSettingsController::class, 'menu'])->name('store.menu');
+            Route::get('/loja/cartaz', [StoreSettingsController::class, 'poster'])->name('store.poster');
             Route::post('/loja/publicar', [StoreSettingsController::class, 'publish'])->name('store.publish');
             Route::get('/avaliacoes', [ReviewController::class, 'index'])->name('reviews');
             Route::post('/avaliacoes/{review}/resposta', [ReviewController::class, 'reply'])->name('reviews.reply');
@@ -165,6 +171,10 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
         Route::middleware('commerce.can:commerce.catalog.manage')->group(function () {
             Route::get('/produtos/novo', [ProductController::class, 'create'])->name('products.create');
             Route::post('/produtos', [ProductController::class, 'store'])->name('products.store');
+            Route::middleware('commerce.can:commerce.stock.adjust')->group(function () {
+                Route::get('/produtos/celular', [QuickProductController::class, 'create'])->name('products.phone');
+                Route::post('/produtos/celular', [QuickProductController::class, 'store'])->middleware('throttle:60,1,celular')->name('products.phone.store');
+            });
             Route::post('/produtos/rapido', [ProductController::class, 'quickStore'])->middleware(['commerce.can:commerce.stock.adjust', 'throttle:30,1'])->name('products.quick');
             Route::get('/produtos/{product}', [ProductController::class, 'edit'])->name('products.edit');
             Route::post('/produtos/{product}', [ProductController::class, 'update'])->name('products.update');
@@ -189,6 +199,8 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
             Route::get('/pedidos/novo', [OrderController::class, 'create'])->name('orders.create');
             Route::post('/pedidos', [OrderController::class, 'store'])->middleware('throttle:60,1')->name('orders.store');
             Route::get('/entregadores', [StoreCourierController::class, 'index'])->name('couriers');
+            Route::get('/estao-procurando', [StoreCityRequestController::class, 'index'])->name('city-requests');
+            Route::post('/estao-procurando/{cityRequest}', [StoreCityRequestController::class, 'answer'])->middleware('throttle:30,1,procurando')->name('city-requests.answer');
             Route::post('/pedidos/{order}/entregador', [StoreCourierController::class, 'call'])->middleware('throttle:30,1')->name('orders.courier');
             Route::get('/pedidos/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::post('/pedidos/{order}/editar', [OrderController::class, 'update'])->name('orders.update');
@@ -302,6 +314,8 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
 // O 3º valor do throttle separa os contadores: sem ele, navegar gastaria o limite de fechar a compra.
 Route::prefix('cidade')->middleware('throttle:120,1,cidade')->name('city.')->group(function () {
     Route::get('/', [CityController::class, 'index'])->name('index');
+    Route::post('/perto', [CityPlaceController::class, 'store'])->middleware('throttle:30,1,perto')->name('place');
+    Route::post('/perto/esquecer', [CityPlaceController::class, 'forget'])->name('place.forget');
     Route::get('/para-lojistas', [CityController::class, 'merchants'])->name('merchants');
     Route::get('/como-funciona', [CityController::class, 'how'])->name('how');
     // Entregadores: cadastro aberto; mudar e apagar só pelo link assinado.
@@ -311,12 +325,17 @@ Route::prefix('cidade')->middleware('throttle:120,1,cidade')->name('city.')->gro
         Route::get('/entregador/{courier}', [CourierController::class, 'edit'])->name('courier.edit');
         Route::post('/entregador/{courier}', [CourierController::class, 'update'])->middleware('throttle:20,1,entregador-editar')->name('courier.update');
         Route::post('/entregador/{courier}/apagar', [CourierController::class, 'destroy'])->name('courier.destroy');
+        Route::get('/procura/{cityRequest}', [CityRequestController::class, 'manage'])->name('request.manage');
+        Route::post('/procura/{cityRequest}/apagar', [CityRequestController::class, 'destroy'])->name('request.destroy');
     });
     Route::prefix('{city}')->where(['city' => '[a-z0-9-]+-[a-z]{2}'])->group(function () {
         Route::get('/', [CityController::class, 'show'])->name('show');
         Route::get('/entregadores', [CourierController::class, 'index'])->name('couriers');
+        Route::get('/procuro', [CityRequestController::class, 'create'])->name('request');
+        Route::post('/procuro', [CityRequestController::class, 'store'])->middleware('throttle:5,1,procuro')->name('request.store');
         Route::get('/sacola', [CityBagController::class, 'show'])->name('bag');
-        Route::post('/sacola', [CityBagController::class, 'place'])->middleware('throttle:10,1,sacola')->name('bag.place');
+        Route::post('/sacola', [CityBagController::class, 'place'])->middleware('throttle:10,1,sacola')->block(15, 15)->name('bag.place');
+        Route::post('/sacola/quantidades', [CityBagController::class, 'update'])->middleware('throttle:60,1,sacola-itens')->name('bag.update');
         Route::get('/pedidos', [CityBagController::class, 'orders'])->name('orders');
     });
 });
@@ -334,7 +353,7 @@ Route::prefix('{slug}')->where(['slug' => '[a-z0-9-]+'])->middleware('commerce.p
     Route::post('/carrinho/atualizar', [StorefrontController::class, 'update'])->middleware('throttle:60,1')->name('cart.update');
     Route::get('/privacidade', [StorefrontController::class, 'privacy'])->name('privacy');
     Route::get('/finalizar', [StorefrontController::class, 'checkout'])->name('checkout');
-    Route::post('/finalizar', [StorefrontController::class, 'place'])->middleware('throttle:10,1,finalizar')->name('place');
+    Route::post('/finalizar', [StorefrontController::class, 'place'])->middleware('throttle:10,1,finalizar')->block(15, 15)->name('place');
     Route::get('/pedido/{order}', [StorefrontController::class, 'order'])->middleware('signed')->name('order');
     Route::post('/pedido/{order}/avaliar', [StorefrontController::class, 'review'])->middleware(['signed', 'throttle:10,1,avaliar'])->name('review');
 });

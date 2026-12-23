@@ -71,6 +71,7 @@ class ConsignmentService
             foreach ($items as $item) {
                 $wanted[$item['variant']->id] = ($wanted[$item['variant']->id] ?? 0) + (int) $item['quantity'];
             }
+            $this->guardOpen($consignment);
             $available = $this->stock->availability(collect($items)->pluck('variant')->unique('id'));
             foreach ($items as $item) {
                 $variant = $item['variant']->loadMissing('product');
@@ -79,6 +80,7 @@ class ConsignmentService
                 }
             }
 
+            $this->stock->assertAvailable($items, 'items');
             $reason = $consignment->label();
             foreach ($wanted as $variantId => $quantity) {
                 $variant = collect($items)->first(fn ($i) => $i['variant']->id === $variantId)['variant'];
@@ -102,6 +104,7 @@ class ConsignmentService
         }
 
         return DB::transaction(function () use ($consignment, $returns, $payment) {
+            $this->guardOpen($consignment);
             $consignment->load('items.variant', 'customer');
             $sold = [];
             foreach ($consignment->items as $item) {
@@ -140,6 +143,14 @@ class ConsignmentService
 
             return $order;
         });
+    }
+
+    /** Relê a maleta travada: dois cliques em "Acertar" não geram duas vendas. */
+    private function guardOpen(Consignment $consignment): void
+    {
+        if (Consignment::whereKey($consignment->id)->lockForUpdate()->value('status') !== 'aberta') {
+            throw ValidationException::withMessages(['status' => 'Esta maleta já foi acertada.']);
+        }
     }
 
     private function userId(): ?string

@@ -21,19 +21,19 @@ class OpenStore
 {
     public function __construct(private ContextStore $contexts) {}
 
-    public function open(User $owner, string $name, ?string $whatsapp = null): Store
+    public function open(User $owner, string $name, ?string $whatsapp = null, string $refPrefix = 'loja-'): Store
     {
-        return DB::transaction(function () use ($owner, $name, $whatsapp) {
+        return DB::transaction(function () use ($owner, $name, $whatsapp, $refPrefix) {
             $id = strtolower((string) Str::ulid());
             $organization = Organization::forceCreate([
                 'id' => $id,
                 'integration_id' => Commerce::integration()->getKey(),
                 'name' => $name,
-                'external_ref' => 'loja-'.$id,
+                'external_ref' => $refPrefix.$id,
             ]);
 
             return $this->contexts->run(ExecutionContext::forUser($organization, $owner->getKey()), function () use ($organization, $owner, $name, $whatsapp) {
-                $store = Store::create(['slug' => Store::availableSlug($name), 'name' => $name, 'whatsapp' => $whatsapp]);
+                $store = Store::create(['slug' => Store::availableSlug($name), 'name' => $name, 'whatsapp' => $whatsapp, 'simple_menu' => true]);
                 Membership::create(['organization_id' => $organization->getKey(), 'user_id' => $owner->getKey(), 'role' => 'owner']);
                 Subscription::create([
                     'organization_id' => $organization->getKey(),

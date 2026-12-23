@@ -1,5 +1,6 @@
 {{-- Aviso da situação da assinatura, no topo das telas do app (depois de EnforceSubscription). --}}
 @php($canBill = \App\Commerce\Access::allows($currentMembership, 'commerce.billing.manage'))
+@if ($currentStore->isDemo())<div class="alert info" style="margin-bottom:16px;"><strong>Conta de demonstração.</strong> Loja, clientes e pedidos são fictícios. <a href="{{ route('commerce.city.show', \App\Commerce\Commerce::DEMO_CITY) }}" target="_blank" rel="noopener">Ver como o morador vê</a></div>@endif
 @if (session('status'))<div class="alert success" style="margin-bottom:16px;">{{ session('status') }}</div>@endif
 @if ($errors->any())<div class="alert error" style="margin-bottom:16px;">{{ $errors->first() }}</div>@endif
 @if ($readOnly)

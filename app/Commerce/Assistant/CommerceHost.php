@@ -185,6 +185,13 @@ class CommerceHost
         - **Taxa por bairro e pedido mínimo:** em Loja própria › Entrega, uma taxa por linha, como "Centro, Vila Cruz = 5,00". Com a lista preenchida, só entrega nos bairros dela.
         - **Horário de atendimento:** aparece na loja e, na cidade, como "Aberta agora" ou "Fechada agora".
         - **Entregadores e fretes** (menu; só loja aprovada na cidade): motoboys, agências, carros, vans e caminhões aprovados pela Foxy. Filtre pelo veículo, diga o que levar e toque em "Pedir orçamento". Num pedido pago com entrega local, use "Chamar entregador": anota quem foi chamado e abre o WhatsApp. Preço e pagamento são direto com a pessoa. Quem entrega se cadastra em ecommerce.foxy.net.br/cidade/entregador.
+        - **Perto de mim:** o morador vê as lojas a até 2, 5, 10, 20 ou 50 km, da mais perto para a mais longe. Para a sua aparecer, em Loja própria › Commerce da Cidade toque em "Estou na loja agora" com o celular dentro da loja (ou cole as coordenadas do Google Maps) e salve. Quem vende de casa aparece como "perto de você", sem a distância.
+        - **Busca da cidade:** acha pelo nome, marca, categoria, tipo de loja e tamanho ("sapato 38", "material de construção"). Por isso vale escolher o segmento certo e pôr nome claro no produto.
+        - **Cadastro rápido:** em Produtos › Cadastro rápido, uma tela só para o celular: foto, nome, preço, quantidade e tamanhos. A foto é diminuída sozinha antes de enviar.
+        - **Menu simples:** loja nova começa com o menu essencial; o resto fica em "Mais opções". O botão no fim do menu troca entre simples e completo.
+        - **Estão procurando** (menu; só loja aprovada na cidade): o que os moradores não acharam no catálogo e pediram às lojas. Tem o produto? "Tenho! Chamar no WhatsApp" abre a conversa. Cada pedido fica 7 dias. O Painel avisa quando há pedidos.
+        - **O que falta para vender:** Loja própria mostra a lista (fotos, WhatsApp, Pix, entrega, quem vende, publicar), e cada item leva ao lugar certo.
+        - **Cartaz com QR Code:** em Loja própria, com a loja publicada; imprima em A4 e deixe no balcão ou na vitrine.
         - **Avaliações** (menu, dono e gerente): só avalia quem comprou pela loja própria e teve o pedido concluído. No pedido concluído há "Pedir avaliação pelo WhatsApp". A loja responde ou contesta; quem decide esconder é a Foxy.
 
         ## Assinatura

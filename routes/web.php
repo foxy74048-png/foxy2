@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Route;
 
 // Foxy Commerce (docs/09): tudo em ecommerce.foxy.net.br. Registrado antes das rotas sem endereço, para que
 // "/" do Commerce não caia no "/" geral.
-Route::domain(config('foxy.hosts.commerce'))->name('commerce.')->group(base_path('routes/commerce.php'));
+Route::domain(config('foxy.hosts.commerce'))->middleware(\App\Commerce\Http\Middleware\SecurityHeaders::class)->name('commerce.')->group(base_path('routes/commerce.php'));
 
 // Foxy Finanças (docs/12): tudo em financas.foxy.net.br, pelo mesmo motivo.
 Route::domain(config('foxy.hosts.financas'))->name('finance.')->group(base_path('routes/finance.php'));
@@ -70,6 +70,8 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
     // Entregadores do Commerce da Cidade (a tela é do Commerce, dono dos dados).
     Route::get('/entregadores', [\App\Commerce\Http\CourierAdminController::class, 'index'])->name('couriers');
     Route::post('/entregadores/{courier}', [\App\Commerce\Http\CourierAdminController::class, 'decide'])->middleware('throttle:60,1')->name('couriers.decide');
+    Route::get('/o-que-procuram', [\App\Commerce\Http\CityRequestAdminController::class, 'index'])->name('city-requests');
+    Route::post('/o-que-procuram/{cityRequest}/apagar', [\App\Commerce\Http\CityRequestAdminController::class, 'destroy'])->name('city-requests.destroy');
     Route::get('/ideias', [InsightController::class, 'index'])->name('insights');
     Route::post('/ideias/{insight}', [InsightController::class, 'update'])->name('insights.update');
 });

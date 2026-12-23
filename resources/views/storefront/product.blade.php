@@ -1,5 +1,6 @@
 @php($money = fn ($c) => \App\Commerce\Catalog\Money::format($c))
-@php($first = $product->variants->first(fn ($v) => ($available[$v->id] ?? 0) > 0))
+@php($inStock = $product->variants->filter(fn ($v) => ($available[$v->id] ?? 0) > 0))
+@php($first = $inStock->first(fn ($v) => in_array((string) request()->query('tam'), array_map('strval', $v->options ?? []), true)) ?? $inStock->first())
 @php($prices = $product->variants->pluck('price_cents'))
 @php($cover = $product->images->first(fn ($i) => $i->file)?->file?->url())
 @php($catalog = $store->isCatalog())

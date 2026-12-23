@@ -2,6 +2,7 @@
 
 namespace App\Commerce\Stores;
 
+use App\Commerce\Commerce;
 use App\Platform\Files\File;
 use App\Platform\Organizations\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -23,8 +24,11 @@ class Store extends Model
         'organization_id', 'slug', 'name', 'whatsapp', 'published_at', 'pix_key', 'pix_name', 'pix_city', 'payment_instructions',
         'delivery', 'primary_color', 'logo_file_id', 'about', 'whatsapp_settings', 'mode', 'hide_sold_out',
         'city_status', 'city_note', 'city_slug', 'city_name', 'city_state', 'neighborhood', 'segment', 'online_only', 'same_day',
-        'legal_name', 'legal_document', 'legal_address', 'opening_hours',
+        'legal_name', 'legal_document', 'legal_address', 'opening_hours', 'latitude', 'longitude', 'simple_menu',
     ];
+
+    /** Distância até o morador nesta consulta (CityCatalog); null = sem lugar escolhido. */
+    public ?float $distanceKm = null;
 
     public const DAYS = [1 => 'seg', 2 => 'ter', 3 => 'qua', 4 => 'qui', 5 => 'sex', 6 => 'sáb', 7 => 'dom'];
 
@@ -32,7 +36,7 @@ class Store extends Model
 
     protected function casts(): array
     {
-        return ['published_at' => 'datetime', 'delivery' => 'array', 'whatsapp_settings' => 'array', 'hide_sold_out' => 'boolean', 'online_only' => 'boolean', 'same_day' => 'array', 'opening_hours' => 'array'];
+        return ['published_at' => 'datetime', 'delivery' => 'array', 'whatsapp_settings' => 'array', 'hide_sold_out' => 'boolean', 'online_only' => 'boolean', 'same_day' => 'array', 'opening_hours' => 'array', 'latitude' => 'float', 'longitude' => 'float', 'simple_menu' => 'boolean'];
     }
 
     public function logo(): BelongsTo
@@ -55,6 +59,23 @@ class Store extends Model
     public function inCity(): bool
     {
         return $this->city_status === 'approved';
+    }
+
+    /** Loja fictícia da cidade de demonstração. */
+    public function isDemo(): bool
+    {
+        return Commerce::isDemo($this->organization);
+    }
+
+    /** "a 1,2 km". Quem vende de casa não mostra a distância: daria para descobrir onde a pessoa mora. */
+    public function distanceLabel(): ?string
+    {
+        return match (true) {
+            $this->distanceKm === null => null,
+            (bool) $this->online_only => 'perto de você',
+            $this->distanceKm < 1 => 'a menos de 1 km',
+            default => 'a '.number_format($this->distanceKm, 1, ',', '').' km',
+        };
     }
 
     public function cityLabel(): string

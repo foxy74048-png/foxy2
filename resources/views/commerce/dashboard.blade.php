@@ -6,6 +6,10 @@
     @php($can = fn ($p) => \App\Commerce\Access::allows($currentMembership, $p))
 
     @include('commerce.status')
+    @if ($setup)@include('commerce._setup', ['steps' => $setup])@endif
+    @if ($cityRequests)
+        <div class="card" style="margin-bottom:16px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;"><div><strong>{{ $cityRequests === 1 ? '1 morador está procurando um produto' : $cityRequests.' moradores estão procurando produtos' }}</strong><div class="helper">Pedidos deixados no Commerce da Cidade. Veja se você tem.</div></div><a class="button" href="{{ route('commerce.city-requests') }}">Ver o que procuram</a></div>
+    @endif
 
     {{-- Atalhos: o que dá para lançar, cada um conforme a permissão --}}
     @php($shortcuts = array_filter([

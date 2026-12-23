@@ -88,6 +88,10 @@ class SupplyService
         }
 
         return DB::transaction(function () use ($batch, $groups) {
+            // Relê travado: dois cliques não lançam a mesma remessa duas vezes.
+            if (SupplyBatch::whereKey($batch->id)->lockForUpdate()->value('status') !== 'rascunho') {
+                throw ValidationException::withMessages(['status' => 'Esta remessa já foi lançada.']);
+            }
             $reason = 'Remessa '.$batch->label();
             $purchase = 0;
             $supplier = $batch->supplier_id ? Supplier::find($batch->supplier_id) : null;
@@ -142,6 +146,10 @@ class SupplyService
         }
 
         return DB::transaction(function () use ($batch, $returns, $due) {
+            // Relê travado: dois cliques não lançam a mesma remessa duas vezes.
+            if (SupplyBatch::whereKey($batch->id)->lockForUpdate()->value('status') !== 'aberta') {
+                throw ValidationException::withMessages(['status' => 'Esta remessa não está em aberto.']);
+            }
             $owed = 0;
             foreach ($batch->items()->with('variant')->where('mode', 'consignado')->get() as $item) {
                 $back = max(0, min($item->quantity, (int) ($returns[$item->id] ?? 0)));

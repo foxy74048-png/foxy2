@@ -4,6 +4,7 @@ namespace App\Commerce\Http;
 
 use App\Commerce\City\CityCatalog;
 use App\Commerce\City\Courier;
+use App\Commerce\Commerce;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
@@ -58,7 +59,7 @@ class CourierController
     /** Morador que precisa de frete ou entrega: só quem aceitou aparecer para o público. */
     public function index(Request $request, string $city): View
     {
-        abort_unless(array_key_exists($city, $this->cities()), 404);
+        abort_unless(array_key_exists($city, $this->cities()) || ($city === Commerce::DEMO_CITY && $this->catalog->stores($city)->isNotEmpty()), 404);
         $filters = self::quoteFilters($request);
 
         return view('storefront.city.couriers', [
@@ -83,7 +84,7 @@ class CourierController
 
     private function cityName(string $slug): string
     {
-        return $this->cities()[$slug] ?? $slug;
+        return $this->cities()[$slug] ?? $this->catalog->stores($slug)->first()?->cityLabel() ?? $slug;
     }
 
     private function validated(Request $request, ?Courier $courier = null): array

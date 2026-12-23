@@ -16,6 +16,21 @@ class Category extends Model
 
     protected $fillable = ['name', 'parent_id'];
 
+    protected static function booted(): void
+    {
+        // A busca da cidade usa o nome da categoria: mudou o nome, atualiza os produtos dela e das subcategorias.
+        static::updated(function (self $category) {
+            if (! $category->wasChanged(['name', 'parent_id'])) {
+                return;
+            }
+            Product::whereIn('category_id', self::where('parent_id', $category->id)->pluck('id')->push($category->id))
+                ->chunkById(200, fn ($products) => $products->each(function (Product $p) {
+                    $p->timestamps = false;
+                    $p->forceFill(['search_text' => $p->buildSearchText()])->saveQuietly();
+                }));
+        });
+    }
+
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_id');

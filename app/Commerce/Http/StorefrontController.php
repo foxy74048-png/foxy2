@@ -7,6 +7,7 @@ use App\Commerce\Catalog\Money;
 use App\Commerce\Catalog\Product;
 use App\Commerce\Catalog\Selection;
 use App\Commerce\Catalog\Variant;
+use App\Commerce\City\CityCatalog;
 use App\Commerce\City\Review;
 use App\Commerce\Inventory\StockService;
 use App\Commerce\Orders\Order;
@@ -148,7 +149,10 @@ class StorefrontController
 
         $this->cart->put($store, $variant->id, $wanted);
 
-        return redirect()->route('commerce.storefront.cart', $store->slug)->with('status', 'Adicionado ao carrinho.');
+        // Quem veio da cidade tem uma sacola só, com todas as lojas.
+        return $request->attributes->get('storefront.via') === 'cidade'
+            ? redirect()->route('commerce.city.bag', CityCatalog::returnCity($store))->with('status', 'Está na sacola. Finalize aqui ou continue comprando.')
+            : redirect()->route('commerce.storefront.cart', $store->slug)->with('status', 'Adicionado ao carrinho.');
     }
 
     public function cart(Request $request): View|RedirectResponse
@@ -183,7 +187,7 @@ class StorefrontController
             return redirect()->route('commerce.storefront.home', $store->slug);
         }
 
-        return view('storefront.checkout', ['lines' => $lines, 'cartCount' => $this->cart->count($store)]);
+        return view('storefront.checkout', ['buyer' => session('commerce_buyer', []), 'lines' => $lines, 'cartCount' => $this->cart->count($store)]);
     }
 
     public function place(Request $request, PlaceOrder $checkout): RedirectResponse
@@ -202,14 +206,19 @@ class StorefrontController
 
         $lines = $this->cart->lines($store);
         if ($lines->isEmpty() || $store->isCatalog()) {
-            return redirect()->route('commerce.storefront.home', $store->slug);
+            // Segundo clique em "Finalizar": o carrinho já virou pedido, então mostra o pedido.
+            $last = $request->session()->get('loja.'.$store->id.'.last_order');
+
+            return $last && $last['at'] > now()->subMinutes(5)->timestamp ? redirect()->to($last['url']) : redirect()->route('commerce.storefront.home', $store->slug);
         }
         if ($problem = $checkout->problem($store, $lines, $data['delivery'] ?? null)) {
             throw ValidationException::withMessages(['cart' => $problem]);
         }
 
+        $request->session()->put('commerce_buyer', array_intersect_key($data, array_flip(['name', 'phone', 'email', 'address'])));
         $order = $checkout->create($store, $lines, $data, $request->attributes->get('storefront.via'));
         $this->cart->clear($store);
+        $request->session()->put('loja.'.$store->id.'.last_order', ['url' => PlaceOrder::url($store, $order), 'at' => now()->timestamp]);
         $checkout->notify($store, $order, $data['email'] ?? null);
 
         return redirect()->to(PlaceOrder::url($store, $order));

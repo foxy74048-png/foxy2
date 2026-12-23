@@ -6,16 +6,16 @@
     <div class="two">
         <form method="POST" action="{{ route('commerce.storefront.place', $store->slug) }}" class="card" style="display:grid;gap:14px;">
             @csrf
-            <div><label for="name">Seu nome</label><input id="name" name="name" value="{{ old('name') }}" required maxlength="120" autocomplete="name"></div>
-            <div><label for="phone">WhatsApp</label><input id="phone" name="phone" value="{{ old('phone') }}" required maxlength="30" autocomplete="tel" inputmode="tel"></div>
-            <div><label for="email">E-mail (para receber o pedido)</label><input id="email" type="email" name="email" value="{{ old('email') }}" maxlength="255" autocomplete="email"></div>
+            <div><label for="name">Seu nome</label><input id="name" name="name" value="{{ old('name', $buyer['name'] ?? '') }}" required maxlength="120" autocomplete="name"></div>
+            <div><label for="phone">WhatsApp</label><input id="phone" name="phone" value="{{ old('phone', $buyer['phone'] ?? '') }}" required maxlength="30" autocomplete="tel" inputmode="tel"></div>
+            <div><label for="email">E-mail (para receber o pedido)</label><input id="email" type="email" name="email" value="{{ old('email', $buyer['email'] ?? '') }}" maxlength="255" autocomplete="email"></div>
             @if ($options)
                 <div>
                     <label>Entrega</label>
                     @include('storefront._delivery', ['field' => 'delivery', 'chosen' => old('delivery')])
                 </div>
             @endif
-            <div><label for="address">Endereço (para entrega ou envio)</label><textarea id="address" name="address" rows="2" maxlength="500" autocomplete="street-address">{{ old('address') }}</textarea></div>
+            <div><label for="address">Endereço (para entrega ou envio)</label><textarea id="address" name="address" rows="2" maxlength="500" autocomplete="street-address">{{ old('address', $buyer['address'] ?? '') }}</textarea></div>
             <div><label for="city">Cidade</label><input id="city" name="city" value="{{ old('city') }}" maxlength="80"></div>
             <div><label for="notes">Observação</label><textarea id="notes" name="notes" rows="2" maxlength="1000">{{ old('notes') }}</textarea></div>
             <button class="btn" type="submit">Fazer pedido e ver o Pix</button>

@@ -4,7 +4,10 @@ namespace App\Commerce\Http;
 
 use App\Commerce\Accounts\AccountSync;
 use App\Commerce\Catalog\Money;
+use App\Commerce\City\Place;
 use App\Commerce\Orders\Order;
+use App\Commerce\Storefront\PixCode;
+use App\Commerce\Stores\SetupGuide;
 use App\Commerce\Stores\Store;
 use App\Platform\Audit\Audit;
 use App\Platform\Context\ExecutionContext;
@@ -27,6 +30,7 @@ class StoreSettingsController
     {
         return view('commerce.store-settings', [
             'settings' => $request->attributes->get('commerce.store'),
+            'steps' => SetupGuide::steps($request->attributes->get('commerce.store')),
             'cityOrders' => Order::where('source', 'cidade')->where('status', '!=', 'canceled')->count(),
         ]);
     }
@@ -68,6 +72,7 @@ class StoreSettingsController
             'city.segment' => ['nullable', 'required_if_accepted:city.join', Rule::in(array_keys(config('commerce.segments')))],
             'city.neighborhood' => ['nullable', 'string', 'max:80'],
             'city.online_only' => ['nullable', 'boolean'],
+            'city.location' => ['nullable', 'string', 'max:500', fn (string $a, mixed $v, \Closure $fail) => Place::parse((string) $v) ? null : $fail('Não entendi o lugar no mapa. Use o botão "Estou na loja agora" ou cole as coordenadas, como -21.7878, -46.5613.')],
             'city.same_day' => ['nullable', 'boolean'],
             'city.same_day_until' => ['nullable', 'required_if_accepted:city.same_day', 'date_format:H:i'],
             'city.same_day_days' => ['nullable', 'required_if_accepted:city.same_day', 'array'],
@@ -161,11 +166,34 @@ class StoreSettingsController
             default => 'pending',
         };
 
+        // Só mexe no lugar se o campo veio no formulário. Quem vende de casa fica guardado com cerca de 1 km de folga.
+        if (array_key_exists('location', $c)) {
+            [$lat, $lng] = Place::parse((string) $c['location']) ?? [null, null];
+            $digits = empty($c['online_only']) ? 6 : 2;
+            $store->fill(['latitude' => $lat === null ? null : round($lat, $digits), 'longitude' => $lng === null ? null : round($lng, $digits)]);
+        }
         $store->fill([
             'city_status' => $status, 'city_note' => null, 'city_slug' => $slug, 'city_name' => $name ?: null, 'city_state' => $c['state'] ?? null,
             'segment' => $c['segment'] ?? null, 'neighborhood' => $c['neighborhood'] ?? null, 'online_only' => (bool) ($c['online_only'] ?? false),
             'same_day' => ! empty($c['same_day']) ? ['until' => $c['same_day_until'], 'days' => array_values(array_map('intval', $c['same_day_days']))] : null,
         ]);
+    }
+
+    /** Menu simples (o essencial) ou completo. Vale para a loja toda. */
+    public function menu(Request $request): RedirectResponse
+    {
+        $request->attributes->get('commerce.store')->update(['simple_menu' => $request->boolean('simple')]);
+
+        return back();
+    }
+
+    /** Cartaz de balcão com QR Code da loja, para imprimir. */
+    public function poster(Request $request): View
+    {
+        $store = $request->attributes->get('commerce.store');
+        $url = route('commerce.storefront.home', $store->slug);
+
+        return view('commerce.store-poster', ['store' => $store, 'url' => $url, 'qr' => PixCode::qrSvg($url)]);
     }
 
     public function publish(Request $request): RedirectResponse

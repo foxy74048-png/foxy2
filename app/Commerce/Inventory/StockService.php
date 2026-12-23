@@ -67,6 +67,72 @@ class StockService
         $this->apply($variant, 'liberacao', 0, -$this->positive($quantity), $orderId, $reason);
     }
 
+    /**
+     * Confere, com os saldos travados, se dá para atender tudo junto (soma variantes repetidas e as peças dos kits).
+     * Chamar dentro da transação que vai reservar: assim duas pessoas não levam a mesma última peça.
+     *
+     * @param  array<int, array{variant: Variant, quantity: int}>  $lines
+     */
+    public function assertAvailable(array $lines, string $field = 'quantity'): void
+    {
+        $needed = [];
+        $names = [];
+        foreach ($lines as $line) {
+            $variant = $line['variant'];
+            $pieces = $variant->is_kit
+                ? KitComponent::where('kit_variant_id', $variant->id)->get()->map(fn (KitComponent $c) => [$c->component_variant_id, $c->quantity])->all()
+                : [[$variant->id, 1]];
+            if ($pieces === []) {
+                throw ValidationException::withMessages([$field => "O kit {$variant->sku} não tem peças."]);
+            }
+            foreach ($pieces as [$id, $each]) {
+                $needed[$id] = ($needed[$id] ?? 0) + $each * (int) $line['quantity'];
+                $names[$id][] = $variant->fullName();
+            }
+        }
+        ksort($needed); // sempre na mesma ordem: duas compras simultâneas não se travam uma à outra
+        foreach ($needed as $id => $quantity) {
+            $available = StockLevel::where('variant_id', $id)->lockForUpdate()->first()?->available() ?? 0;
+            if ($available < $quantity) {
+                $name = implode(' e ', array_unique($names[$id]));
+                throw ValidationException::withMessages([$field => $available > 0 ? "{$name}: não temos mais essa quantidade. Ajuste o carrinho." : "{$name}: esgotou agora há pouco."]);
+            }
+        }
+    }
+
+    /** Pagamento confirmado: baixa exatamente as peças que o pedido reservou (mesmo se o kit mudou depois). */
+    public function sellReserved(string $orderId): void
+    {
+        foreach ($this->netByVariant($orderId) as [$variant, , $reserved]) {
+            if ($reserved > 0) {
+                $this->apply($variant, 'venda', -$reserved, -$reserved, $orderId);
+            }
+        }
+    }
+
+    /** Cancelamento: desfaz o que este pedido fez no estoque, peça por peça, pelo histórico de movimentos. */
+    public function undo(string $orderId): void
+    {
+        foreach ($this->netByVariant($orderId) as [$variant, $onHand, $reserved]) {
+            if ($reserved > 0) {
+                $this->apply($variant, 'liberacao', 0, -$reserved, $orderId);
+            }
+            if ($onHand < 0) {
+                $this->apply($variant, 'cancelamento', -$onHand, 0, $orderId);
+            }
+        }
+    }
+
+    /** @return array<int, array{0: Variant, 1: int, 2: int}> variante, saldo que o pedido mexeu, reserva que ainda segura */
+    private function netByVariant(string $orderId): array
+    {
+        $net = StockMovement::where('order_id', $orderId)->orderBy('variant_id')->groupBy('variant_id')
+            ->selectRaw('variant_id, sum(quantity) as on_hand, sum(reserved_change) as reserved')->toBase()->get();
+        $variants = Variant::whereIn('id', $net->pluck('variant_id'))->get()->keyBy('id');
+
+        return $net->filter(fn ($n) => $variants->has($n->variant_id))->map(fn ($n) => [$variants[$n->variant_id], (int) $n->on_hand, (int) $n->reserved])->values()->all();
+    }
+
     public function setMinimum(Variant $variant, ?int $minimum): void
     {
         $this->guardNotKit($variant, 'definir estoque mínimo');
@@ -79,12 +145,14 @@ class StockService
      * @param  Collection<int, Variant>  $variants
      * @return array<string, int>
      */
-    public function availability(Collection $variants): array
+    public function availability(Collection $variants, bool $manyStores = false): array
     {
+        // $manyStores: só o catálogo da cidade usa, com variantes que ele já filtrou (docs/09, Commerce da Cidade).
+        $read = fn (string $model) => $manyStores ? $model::withoutGlobalScopes() : $model::query();
         $kitIds = $variants->where('is_kit', true)->pluck('id');
-        $components = KitComponent::whereIn('kit_variant_id', $kitIds)->get()->groupBy('kit_variant_id');
+        $components = $read(KitComponent::class)->whereIn('kit_variant_id', $kitIds)->get()->groupBy('kit_variant_id');
         $ids = $variants->pluck('id')->merge($components->flatten()->pluck('component_variant_id'))->unique();
-        $levels = StockLevel::whereIn('variant_id', $ids)->get()->keyBy('variant_id');
+        $levels = $read(StockLevel::class)->whereIn('variant_id', $ids)->get()->keyBy('variant_id');
         $available = fn (string $id) => $levels->get($id)?->available() ?? 0;
 
         $result = [];

@@ -26,7 +26,7 @@ class SupportController
         $account = $this->account();
 
         return view('commerce.support', [
-            'tickets' => ProductTicket::where('integration_id', $account->integration_id)->where('product_account_id', $account->id)->latest('opened_at')->get(),
+            'tickets' => ! $account ? collect() : ProductTicket::where('integration_id', $account->integration_id)->where('product_account_id', $account->id)->latest('opened_at')->get(),
         ]);
     }
 
@@ -39,6 +39,9 @@ class SupportController
         ], [], ['subject' => 'assunto', 'category' => 'tipo', 'message' => 'mensagem']);
 
         $account = $this->account();
+        if (! $account) {
+            return back()->with('status', 'Conta de demonstração: o chamado não é enviado.');
+        }
         $ticket = ProductTicket::create([
             'integration_id' => $account->integration_id,
             'product_account_id' => $account->id,
@@ -56,7 +59,7 @@ class SupportController
     }
 
     /** Conta da loja no Foxy Admin (criada na hora se ainda não existir). */
-    private function account(): ProductAccount
+    private function account(): ?ProductAccount
     {
         $organization = ExecutionContext::current()->organization;
 

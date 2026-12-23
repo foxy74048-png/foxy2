@@ -29,16 +29,20 @@ class CityBagController
         $stores = $this->catalog->stores($city);
         abort_if($stores->isEmpty(), 404);
 
-        return view('storefront.city.bag', ['city' => $city, 'cityLabel' => $stores->first()->cityLabel(), 'bags' => $this->bags($stores)]);
+        return view('storefront.city.bag', ['city' => $city, 'cityLabel' => $stores->first()->cityLabel(), 'bags' => $this->bags($city), 'buyer' => session('commerce_buyer', [])]);
     }
 
     public function place(Request $request, string $city): RedirectResponse
     {
         $stores = $this->catalog->stores($city);
         abort_if($stores->isEmpty(), 404);
-        $bags = $this->bags($stores);
+        $bags = $this->bags($city);
         if ($bags->isEmpty()) {
-            return redirect()->route('commerce.city.bag', $city);
+            return redirect()->route($request->session()->has('commerce_city_orders.'.$city) ? 'commerce.city.orders' : 'commerce.city.bag', $city);
+        }
+
+        if ($this->applyQuantities($request, $bags)) {
+            return redirect()->route('commerce.city.bag', $city)->withInput()->with('status', 'Atualizamos as quantidades. Confira o total e finalize.');
         }
 
         $rules = [
@@ -56,8 +60,12 @@ class CityBagController
         }
         $data = $request->validate($rules, [], $names);
 
+        // Só nesta visita, para não digitar tudo de novo na próxima compra.
+        $request->session()->put('commerce_buyer', array_intersect_key($data, array_flip(['name', 'phone', 'email', 'address'])));
+        $buyerCity = $stores->first()->city_name;
+
         // Ou fecha em todas as lojas, ou em nenhuma: quem compra não fica com metade do pedido.
-        $placed = DB::transaction(function () use ($bags, $data) {
+        $placed = DB::transaction(function () use ($bags, $data, $buyerCity) {
             foreach ($bags as $bag) {
                 if ($problem = $this->checkout->problem($bag['store'], $bag['lines'], $data['delivery'][$bag['store']->id])) {
                     throw ValidationException::withMessages(['bag' => $problem]);
@@ -66,7 +74,7 @@ class CityBagController
 
             return $bags->map(fn (array $bag) => $this->in($bag['store'], fn () => [
                 'store' => $bag['store'],
-                'order' => $this->checkout->create($bag['store'], $bag['lines'], ['delivery' => $data['delivery'][$bag['store']->id], 'city' => $bag['store']->city_name] + $data, 'cidade'),
+                'order' => $this->checkout->create($bag['store'], $bag['lines'], ['delivery' => $data['delivery'][$bag['store']->id], 'city' => $buyerCity] + $data, 'cidade'),
             ]));
         });
 
@@ -82,6 +90,33 @@ class CityBagController
         return redirect()->route('commerce.city.orders', $city);
     }
 
+    /** Muda quantidades (zero tira da sacola) sem perder o que a pessoa já preencheu. */
+    public function update(Request $request, string $city): RedirectResponse
+    {
+        $this->applyQuantities($request, $this->bags($city));
+
+        return redirect()->route('commerce.city.bag', $city)->withInput();
+    }
+
+    /** Só mexe no que já está na sacola. Diz se algo mudou. */
+    private function applyQuantities(Request $request, Collection $bags): bool
+    {
+        $items = $request->validate(['items' => ['nullable', 'array', 'max:200'], 'items.*' => ['required', 'integer', 'min:0', 'max:99'], 'remove' => ['nullable', 'string', 'max:30']], [], ['items.*' => 'quantidade']);
+        $changed = false;
+        foreach ($bags as $bag) {
+            foreach ($bag['lines'] as $line) {
+                $id = $line['variant']->id;
+                $quantity = ($items['remove'] ?? null) === $id ? 0 : (int) ($items['items'][$id] ?? $line['quantity']);
+                if ($quantity !== $line['quantity']) {
+                    $this->cart->put($bag['store'], $id, $quantity);
+                    $changed = true;
+                }
+            }
+        }
+
+        return $changed;
+    }
+
     /** Os pedidos que esta pessoa acabou de fazer (só na sessão dela), cada um com o link do Pix. */
     public function orders(Request $request, string $city): View|RedirectResponse
     {
@@ -91,9 +126,9 @@ class CityBagController
     }
 
     /** @return Collection<int, array{store: Store, lines: Collection}> */
-    private function bags(Collection $stores): Collection
+    private function bags(string $city): Collection
     {
-        return $stores->filter(fn (Store $s) => ! $s->isCatalog() && $this->cart->count($s) > 0)
+        return $this->catalog->storesInBag($this->cart->storeIds(), $city)->filter(fn (Store $s) => ! $s->isCatalog() && $this->cart->count($s) > 0)
             ->map(fn (Store $s) => ['store' => $s, 'lines' => $this->in($s, fn () => $this->cart->lines($s))])
             ->filter(fn (array $bag) => $bag['lines']->isNotEmpty())->values();
     }

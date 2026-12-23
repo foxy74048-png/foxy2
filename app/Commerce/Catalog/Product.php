@@ -2,6 +2,7 @@
 
 namespace App\Commerce\Catalog;
 
+use App\Commerce\City\SearchText;
 use App\Platform\Organizations\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -24,6 +25,21 @@ class Product extends Model
     protected $fillable = ['category_id', 'type', 'name', 'description', 'brand', 'status', 'option_names', 'specs', 'kit_set', 'supplier', 'supply_mode'];
 
     protected $attributes = ['type' => 'simple', 'status' => 'active'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $product) {
+            if ($product->isDirty(['name', 'brand', 'category_id'])) {
+                $product->search_text = $product->buildSearchText();
+            }
+        });
+    }
+
+    /** Nome, marca e categoria sem acento, prontos para a busca da cidade. */
+    public function buildSearchText(): string
+    {
+        return SearchText::index(implode(' ', [$this->name, $this->brand, $this->category_id ? Category::find($this->category_id)?->fullName() : '']));
+    }
 
     protected function casts(): array
     {

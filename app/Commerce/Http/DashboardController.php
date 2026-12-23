@@ -5,6 +5,7 @@ namespace App\Commerce\Http;
 use App\Commerce\Access;
 use App\Commerce\Catalog\Category;
 use App\Commerce\Catalog\Money;
+use App\Commerce\City\CityRequest;
 use App\Commerce\Consignment\Consignment;
 use App\Commerce\Finance\Payable;
 use App\Commerce\Finance\Receivable;
@@ -12,6 +13,7 @@ use App\Commerce\Insights\Export;
 use App\Commerce\Insights\FinanceReport;
 use App\Commerce\Inventory\StockLevel;
 use App\Commerce\Orders\Order;
+use App\Commerce\Stores\SetupGuide;
 use App\Commerce\Supply\SupplyBatch;
 use App\Platform\Context\ExecutionContext;
 use App\Platform\Memberships\Membership;
@@ -72,8 +74,12 @@ class DashboardController
             'categoria' => ['nullable', 'string', 'max:30'],
         ]);
 
+        $store = $request->attributes->get('commerce.store');
+        $membership = $request->attributes->get('commerce.membership');
         $data = [
             'filters' => $filters,
+            'setup' => Access::allows($membership, 'commerce.store.manage') ? SetupGuide::forDashboard($store) : [],
+            'cityRequests' => $store->inCity() && Access::allows($membership, 'commerce.orders.manage') ? CityRequest::open($store->city_slug)->count() : 0,
             'teamCount' => Membership::active()->where('organization_id', $organization->getKey())->count(),
             // Peças (não kits) negativas ou no mínimo; o detalhe fica na tela de estoque.
             'lowStock' => StockLevel::whereHas('variant', fn ($q) => $q->where('status', 'active'))

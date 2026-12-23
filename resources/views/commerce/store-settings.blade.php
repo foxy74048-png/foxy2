@@ -4,6 +4,7 @@
     @php($url = route('commerce.storefront.home', $settings->slug))
 
     @include('commerce.status')
+    @include('commerce._setup')
 
     <div class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
         <div>
@@ -13,6 +14,7 @@
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
                     <a class="button secondary" href="https://wa.me/?text={{ rawurlencode(($settings->isCatalog() ? 'Veja o catálogo da ' : 'Conheça a loja da ').$settings->name.":\n".$url) }}" target="_blank" rel="noopener">Compartilhar no WhatsApp</a>
                     <a class="button secondary" href="{{ $url }}" data-copy="{{ $url }}" onclick="if (navigator.clipboard) { event.preventDefault(); navigator.clipboard.writeText(this.dataset.copy); this.textContent = 'Link copiado'; }">Copiar link</a>
+                    <a class="button secondary" href="{{ route('commerce.store.poster') }}" target="_blank" rel="noopener">Cartaz com QR Code</a>
                 </div>
             @endif
         </div>
@@ -33,7 +35,7 @@
             <label style="display:flex;gap:10px;align-items:center;font-weight:400;"><input type="hidden" name="hide_sold_out" value="0"><input type="checkbox" name="hide_sold_out" value="1" style="width:auto;" @checked(old('hide_sold_out', $settings->hide_sold_out))> Mostrar só o que tem disponível (esconder o que esgotou)</label>
         </div>
 
-        <div class="card form-grid">
+        <div class="card form-grid" id="contato">
             <div style="grid-column: 1 / -1;"><h3 style="margin:0;">Vitrine</h3></div>
             <div><label for="name">Nome da loja</label><input id="name" name="name" value="{{ old('name', $settings->name) }}" required maxlength="80"></div>
             <div><label for="whatsapp">WhatsApp da loja</label><input id="whatsapp" name="whatsapp" value="{{ old('whatsapp', $settings->whatsapp) }}" maxlength="30" placeholder="11 99999-9999"><div class="helper">As clientes mandam o pedido para este número.</div></div>
@@ -46,7 +48,7 @@
             <div style="grid-column: 1 / -1;"><label for="about">Sobre a loja (aparece no rodapé)</label><textarea id="about" name="about" rows="2" maxlength="2000">{{ old('about', $settings->about) }}</textarea></div>
         </div>
 
-        <div class="card form-grid">
+        <div class="card form-grid" id="pix">
             <div style="grid-column: 1 / -1;">
                 <h3 style="margin:0;">Pagamento por Pix (direto na sua conta)</h3>
                 <p class="helper" style="margin:4px 0 0;">Usado na loja com carrinho. No modo catálogo é opcional.</p>
@@ -58,7 +60,7 @@
             <div style="grid-column: 1 / -1;"><label for="payment_instructions">Instruções de pagamento (opcional)</label><textarea id="payment_instructions" name="payment_instructions" rows="2" maxlength="1000" placeholder="Ex.: envie o comprovante pelo WhatsApp.">{{ old('payment_instructions', $settings->payment_instructions) }}</textarea></div>
         </div>
 
-        <div class="card form-grid">
+        <div class="card form-grid" id="entrega">
             <div style="grid-column: 1 / -1;"><h3 style="margin:0;">Entrega</h3><p class="helper" style="margin:4px 0 0;">Usado na loja com carrinho. No modo catálogo você combina pelo WhatsApp.</p></div>
             <div style="grid-column: 1 / -1;display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
                 <div class="stack">
@@ -84,7 +86,7 @@
             </div>
         </div>
 
-        <div class="card form-grid">
+        <div class="card form-grid" id="quem-vende">
             <div style="grid-column: 1 / -1;"><h3 style="margin:0;">Quem vende</h3><p class="helper" style="margin:4px 0 0;">A lei do comércio eletrônico (Decreto 7.962/2013) pede estes dados à vista. Eles ficam públicos no rodapé da loja. Obrigatório para o Commerce da Cidade, mesmo sem ponto físico.</p></div>
             <div><label for="legal_name">Razão social ou nome completo</label><input id="legal_name" name="legal_name" value="{{ old('legal_name', $settings->legal_name) }}" maxlength="150"></div>
             <div><label for="legal_document">CNPJ ou CPF</label><input id="legal_document" name="legal_document" value="{{ old('legal_document', $settings->legal_document) }}" maxlength="20"></div>
@@ -122,6 +124,25 @@
             <div><label for="city_state">UF</label><select id="city_state" name="city[state]"><option value="">Escolha</option>@foreach (\App\Commerce\Http\StoreSettingsController::STATES as $uf)<option @selected(old('city.state', $settings->city_state) === $uf)>{{ $uf }}</option>@endforeach</select></div>
             <div><label for="city_segment">Segmento</label><select id="city_segment" name="city[segment]"><option value="">Escolha</option>@foreach (config('commerce.segments') as $k => $l)<option value="{{ $k }}" @selected(old('city.segment', $settings->segment) === $k)>{{ $l }}</option>@endforeach</select></div>
             <div><label for="city_neighborhood">Bairro (opcional)</label><input id="city_neighborhood" name="city[neighborhood]" value="{{ old('city.neighborhood', $settings->neighborhood) }}" maxlength="80"></div>
+            <div style="grid-column: 1 / -1;">
+                <label for="city_location">Lugar no mapa</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input id="city_location" name="city[location]" value="{{ old('city.location', $settings->latitude !== null ? $settings->latitude.', '.$settings->longitude : '') }}" maxlength="500" placeholder="-21.7878, -46.5613" style="flex:1 1 220px;width:auto;">
+                    <button type="button" class="secondary" id="here">Estou na loja agora</button>
+                </div>
+                <div class="helper" id="here-note" role="status">Faz a loja aparecer em "Perto de mim". Toque no botão com o celular dentro da loja, ou cole as coordenadas do Google Maps. Se você vende de casa, guardamos só a região e a distância não aparece.</div>
+                <script>
+                document.getElementById('here').addEventListener('click', function () {
+                    var note = document.getElementById('here-note');
+                    if (!navigator.geolocation) { note.textContent = 'Este aparelho não informa a localização. Cole as coordenadas do Google Maps.'; return; }
+                    note.textContent = 'Procurando...';
+                    navigator.geolocation.getCurrentPosition(function (p) {
+                        document.getElementById('city_location').value = p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6);
+                        note.textContent = 'Lugar marcado. Agora toque em "Salvar loja".';
+                    }, function () { note.textContent = 'O aparelho não liberou a localização. Permita nas configurações ou cole as coordenadas do Google Maps.'; }, { enableHighAccuracy: true, timeout: 15000 });
+                });
+                </script>
+            </div>
             <label style="grid-column: 1 / -1;display:flex;gap:10px;align-items:center;font-weight:400;"><input type="hidden" name="city[online_only]" value="0"><input type="checkbox" name="city[online_only]" value="1" style="width:auto;" @checked(old('city.online_only', $settings->online_only))> Não tenho ponto físico (aparece como "só online", sem o bairro)</label>
             <div style="grid-column: 1 / -1;" class="stack">
                 <label style="display:flex;gap:10px;align-items:center;font-weight:400;"><input type="hidden" name="city[same_day]" value="0"><input type="checkbox" name="city[same_day]" value="1" style="width:auto;" @checked(old('city.same_day', $sameDay !== []))> Entrego no mesmo dia (na loja com carrinho, ligue também a "Entrega local")</label>

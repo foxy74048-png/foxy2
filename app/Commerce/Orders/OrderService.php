@@ -50,6 +50,10 @@ class OrderService
             $paid = (bool) ($data['paid'] ?? false);
             $movesStock = ($data['shipping_method'] ?? null) !== 'full';
 
+            if (! empty($data['only_available']) && $movesStock) {
+                $this->stock->assertAvailable($data['items'], 'cart');
+            }
+
             $lines = [];
             $subtotal = 0;
             $cost = 0;
@@ -162,14 +166,10 @@ class OrderService
 
     public function markPaid(Order $order, ?string $method = null): void
     {
-        $this->guardStatus($order, ['awaiting_payment'], 'confirmar o pagamento');
-
         DB::transaction(function () use ($order, $method) {
-            foreach ($order->items()->with('variant')->get() as $item) {
-                if ($item->variant && ! $order->isFull()) {
-                    $this->stock->sell($item->variant, $item->quantity, $order->id, fromReservation: true);
-                }
-            }
+            $this->lock($order);
+            $this->guardStatus($order, ['awaiting_payment'], 'confirmar o pagamento');
+            $this->stock->sellReserved($order->id);
             $order->update(['status' => 'paid', 'paid_at' => now(), 'reserved_until' => null, 'payment_method' => $method ?? $order->payment_method]);
             Audit::record('commerce.order.paid', subject: $order);
         });
@@ -177,6 +177,12 @@ class OrderService
 
     public function advance(Order $order, string $to, ?string $tracking = null): void
     {
+        DB::transaction(fn () => $this->moveTo($order, $to, $tracking));
+    }
+
+    private function moveTo(Order $order, string $to, ?string $tracking): void
+    {
+        $this->lock($order);
         if (! in_array($to, self::FLOW[$order->status] ?? [], true)) {
             throw ValidationException::withMessages(['status' => 'O pedido não pode ir de "'.$order->statusLabel().'" para "'.(Order::STATUSES[$to] ?? $to).'".']);
         }
@@ -194,19 +200,13 @@ class OrderService
         Audit::record('commerce.order.status', subject: $order, metadata: ['from' => $from, 'to' => $to]);
     }
 
-    public function cancel(Order $order, ?string $reason = null): void
+    /** @param  bool  $onlyUnpaid  reserva vencida: se o pagamento entrou neste meio-tempo, não cancela */
+    public function cancel(Order $order, ?string $reason = null, bool $onlyUnpaid = false): void
     {
-        $this->guardStatus($order, ['awaiting_payment', 'paid', 'in_fulfillment', 'shipped'], 'cancelar');
-
-        DB::transaction(function () use ($order, $reason) {
-            foreach ($order->items()->with('variant')->get() as $item) {
-                if (! $item->variant || $order->isFull()) {
-                    continue;
-                }
-                $order->status === 'awaiting_payment'
-                    ? $this->stock->release($item->variant, $item->quantity, $order->id)
-                    : $this->stock->restock($item->variant, $item->quantity, $order->id);
-            }
+        DB::transaction(function () use ($order, $reason, $onlyUnpaid) {
+            $this->lock($order);
+            $this->guardStatus($order, $onlyUnpaid ? ['awaiting_payment'] : ['awaiting_payment', 'paid', 'in_fulfillment', 'shipped'], 'cancelar');
+            $this->stock->undo($order->id);
 
             $notes = trim(($order->notes ? $order->notes."\n" : '').($reason ? 'Cancelado: '.$reason : ''));
             $order->update(['status' => 'canceled', 'canceled_at' => now(), 'reserved_until' => null, 'notes' => $notes ?: null]);
@@ -222,8 +222,19 @@ class OrderService
      */
     public function exchangeItem(Order $order, OrderItem $item, Variant $new, int $quantity, ?int $unitPriceCents = null): void
     {
+        DB::transaction(function () use ($order, $item, $new, $quantity, $unitPriceCents) {
+            $this->lock($order);
+            $this->swap($order, $item->refresh(), $new, $quantity, $unitPriceCents);
+        });
+    }
+
+    private function swap(Order $order, OrderItem $item, Variant $new, int $quantity, ?int $unitPriceCents): void
+    {
         if ($order->status === 'canceled') {
             throw ValidationException::withMessages(['exchange' => 'Pedido cancelado não tem troca.']);
+        }
+        if ($order->isFull()) {
+            throw ValidationException::withMessages(['exchange' => 'Pedido Full sai do armazém do marketplace: a troca é feita por lá.']);
         }
         if ($item->order_id !== $order->id || ! $item->variant_id) {
             throw ValidationException::withMessages(['exchange' => 'Esse item não pode ser trocado.']);
@@ -292,6 +303,12 @@ class OrderService
         Store::lockForUpdate()->first();
 
         return ((int) Order::max('number')) + 1;
+    }
+
+    /** Trava o pedido e relê a situação: dois cliques (ou duas pessoas) não baixam nem devolvem a mesma peça duas vezes. */
+    private function lock(Order $order): void
+    {
+        $order->setRawAttributes(Order::whereKey($order->id)->lockForUpdate()->firstOrFail()->getAttributes(), true);
     }
 
     private function guardStatus(Order $order, array $allowed, string $action): void

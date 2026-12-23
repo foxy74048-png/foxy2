@@ -5,6 +5,7 @@
     <x-slot:actions>
         @include('commerce.export.buttons')
         @if ($canManage)
+            @if (\App\Commerce\Access::allows($currentMembership, 'commerce.stock.adjust'))<a class="button secondary" href="{{ route('commerce.products.phone') }}">Cadastro rápido</a>@endif
             <a class="button secondary" href="{{ route('commerce.imports') }}#produtos">Importar planilha</a>
             <a class="button secondary" href="{{ route('commerce.imports.photos') }}">Fotos em lote</a>
             <a class="button secondary" href="{{ route('commerce.products.create', ['tipo' => 'kit']) }}">+ Novo kit</a>

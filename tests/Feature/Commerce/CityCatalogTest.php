@@ -344,6 +344,21 @@ class CityCatalogTest extends TestCase
         $this->get($this->url('/app/pedidos/'.$order->id))->assertOk()->assertSee('Zé da Moto');
     }
 
+    public function test_dois_cliques_em_finalizar_mostram_o_mesmo_pedido(): void
+    {
+        $store = $this->store('Loja Boa', 'Vestido', [], 5);
+        $this->addToCart($store);
+        $form = ['name' => 'Bia', 'phone' => '15977776666', 'delivery' => 'local', 'address' => 'Rua A, 1'];
+        $first = $this->post($this->url('/loja-boa/finalizar'), $form)->headers->get('Location');
+        $this->assertSame($first, $this->post($this->url('/loja-boa/finalizar'), $form)->headers->get('Location'));
+        $this->assertSame(1, $this->inStore($store, fn () => Order::count()));
+
+        $this->addToCart($store);
+        $bag = ['name' => 'Bia', 'phone' => '15977776666', 'address' => 'Rua A, 1', 'delivery' => [$store->id => 'local']];
+        $this->post($this->url('/cidade/sorocaba-sp/sacola'), $bag)->assertRedirect($this->url('/cidade/sorocaba-sp/pedidos'));
+        $this->post($this->url('/cidade/sorocaba-sp/sacola'), $bag)->assertRedirect($this->url('/cidade/sorocaba-sp/pedidos'));
+        $this->assertSame(2, $this->inStore($store, fn () => Order::count()));
+    }
     public function test_loja_fora_da_cidade_nao_ve_contato_de_entregador(): void
     {
         \App\Commerce\City\Courier::create(['city_slug' => 'sorocaba-sp', 'kind' => 'empresa', 'name' => 'Agência Rápida', 'document' => '12345678000190', 'whatsapp' => '15988887777', 'vehicles' => ['moto', 'van'], 'status' => 'approved', 'accepted_terms_at' => now()]);
