@@ -18,7 +18,7 @@ class Payable extends Model
     public const CATEGORIES = [
         'fornecedor' => 'Fornecedor (mercadoria)', 'aluguel' => 'Aluguel', 'frete' => 'Frete e envios', 'embalagem' => 'Embalagens',
         'marketing' => 'Marketing e anúncios', 'taxas' => 'Taxas e tarifas', 'impostos' => 'Impostos', 'pessoal' => 'Pessoal',
-        'sistemas' => 'Sistemas e assinaturas', 'outros' => 'Outros',
+        'sistemas' => 'Sistemas e assinaturas', 'devolucao' => 'Devolução a cliente', 'outros' => 'Outros',
     ];
 
     protected $table = 'commerce_payables';

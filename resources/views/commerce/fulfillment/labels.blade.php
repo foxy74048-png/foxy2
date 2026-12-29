@@ -17,7 +17,7 @@
                 @if ($order->addressLines() === [] && $order->customer?->city)<div>{{ $order->customer->city }}{{ $order->customer->state ? ' / '.$order->customer->state : '' }}</div>@endif
                 @if ($order->shipping_address['phone'] ?? $order->customer?->phone)<div>Tel.: {{ $order->shipping_address['phone'] ?? $order->customer?->phone }}</div>@endif
                 <hr>
-                <div><strong>Pedido #{{ $order->number }}</strong> · {{ $order->items->sum('quantity') }} peça(s)</div>
+                <div><strong>Pedido #{{ $order->number }}</strong> · {{ $order->items->sum(fn ($i) => $i->remaining()) }} peça(s)</div>
                 <div>{{ $order->shippingLabel() ?? 'Envio' }}{{ $order->tracking_code ? ' · rastreio '.$order->tracking_code : '' }}</div>
                 <hr>
                 <h3>REMETENTE</h3>

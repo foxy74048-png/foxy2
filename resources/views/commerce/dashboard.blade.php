@@ -7,6 +7,9 @@
 
     @include('commerce.status')
     @if ($setup)@include('commerce._setup', ['steps' => $setup])@endif
+    @if ($pendingReturns)
+        <div class="card" style="margin-bottom:16px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;"><div><strong>{{ $pendingReturns === 1 ? '1 cliente pediu devolução' : $pendingReturns.' clientes pediram devolução' }}</strong><div class="helper">Combine a volta do produto e conclua no pedido.</div></div><a class="button" href="{{ route('commerce.returns', ['situacao' => 'requested']) }}">Ver as devoluções</a></div>
+    @endif
     @if ($cityRequests)
         <div class="card" style="margin-bottom:16px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;"><div><strong>{{ $cityRequests === 1 ? '1 morador está procurando um produto' : $cityRequests.' moradores estão procurando produtos' }}</strong><div class="helper">Pedidos deixados no Commerce da Cidade. Veja se você tem.</div></div><a class="button" href="{{ route('commerce.city-requests') }}">Ver o que procuram</a></div>
     @endif
@@ -123,6 +126,7 @@
             @endforeach
             @foreach ([
                 ['Taxas dos canais', $money($k['fees']), 'comissões e tarifas dos marketplaces'],
+                ['Devoluções', $money($k['returned']), 'já descontadas do faturamento'],
                 ['Custo das mercadorias', $money($k['cost']), 'pelo custo cadastrado das variantes'],
                 ['A receber', $money($k['awaiting_cents']), $k['awaiting_count'].' pedido(s) aguardando pagamento'],
                 ['Cancelamentos', $money($k['canceled_cents']), $k['canceled_count'].' pedido(s) · '.number_format($k['cancel_rate'], 1, ',', '.').'% dos pedidos'],

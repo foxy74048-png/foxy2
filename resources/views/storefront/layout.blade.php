@@ -70,7 +70,7 @@
         @if ($store->isCatalog())
             @if ($chat = $store->whatsappLink('Olá! Vi o catálogo da '.$store->name.' e queria tirar uma dúvida.'))<a class="cart-link" href="{{ $chat }}" target="_blank" rel="noopener">Falar no WhatsApp</a>@endif
         @else
-            <a class="cart-link" href="{{ route('commerce.storefront.cart', $store->slug) }}">Carrinho<span>{{ $cartCount ?? 0 }}</span></a>
+            <a class="cart-link" href="{{ route('commerce.storefront.cart', $store->slug) }}">Carrinho<span>{{ app(\App\Commerce\Storefront\Cart::class)->count($store) }}</span></a>
         @endif
         @endunless
     </div>

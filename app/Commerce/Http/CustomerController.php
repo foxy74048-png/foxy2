@@ -10,6 +10,7 @@ use App\Commerce\Orders\Order;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -21,7 +22,7 @@ class CustomerController
 
         $customers = Customer::query()
             ->withCount(['orders as orders_count' => fn ($q) => $q->whereIn('status', Order::SOLD)])
-            ->withSum(['orders as spent_cents' => fn ($q) => $q->whereIn('status', Order::SOLD)], 'total_cents')
+            ->withSum(['orders as spent_cents' => fn ($q) => $q->whereIn('status', Order::SOLD)], DB::raw('total_cents - returned_cents'))
             ->withMax('orders as last_order_at', 'placed_at')
             ->when($filters['busca'] ?? null, function ($q, $term) {
                 $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%';
@@ -60,8 +61,8 @@ class CustomerController
             'orders' => $orders,
             'receivables' => Receivable::where('customer_id', $customer->id)->whereIn('status', ['aberto', 'recebido'])->orderByRaw("case when status = 'aberto' then 0 else 1 end")->orderBy('due_date')->limit(50)->get(),
             'messages' => WhatsAppMessage::where('customer_id', $customer->id)->latest()->limit(20)->get(),
-            'spent' => (int) $sold->sum('total_cents'),
-            'ticket' => $sold->count() ? intdiv((int) $sold->sum('total_cents'), $sold->count()) : 0,
+            'spent' => (int) $sold->sum(fn (Order $o) => $o->netCents()),
+            'ticket' => $sold->count() ? intdiv((int) $sold->sum(fn (Order $o) => $o->netCents()), $sold->count()) : 0,
         ]);
     }
 

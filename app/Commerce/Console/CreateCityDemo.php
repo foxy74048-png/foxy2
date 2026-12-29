@@ -13,6 +13,7 @@ use App\Commerce\Inventory\StockService;
 use App\Commerce\Orders\Customer;
 use App\Commerce\Orders\Order;
 use App\Commerce\Orders\OrderService;
+use App\Commerce\Returns\ReturnService;
 use App\Commerce\Stores\OpenStore;
 use App\Commerce\Stores\Store;
 use App\Models\User;
@@ -207,6 +208,10 @@ class CreateCityDemo extends Command
             }
         } finally {
             Carbon::setTestNow();
+        }
+        // Um cliente pedindo devolução, para mostrar o aviso no Painel e o passo a passo no pedido.
+        if ($main && $recent = Order::where('channel', 'loja')->where('status', 'completed')->latest('completed_at')->first()) {
+            app(ReturnService::class)->request($recent, 'arrependimento', 'O tamanho não serviu. Posso levar na loja?', 'pix-de-exemplo@demo.test');
         }
     }
 

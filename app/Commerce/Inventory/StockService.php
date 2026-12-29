@@ -57,6 +57,12 @@ class StockService
         $this->apply($variant, in_array($type, ['cancelamento', 'devolucao', 'troca'], true) ? $type : 'cancelamento', $this->positive($quantity), 0, $orderId);
     }
 
+    /** Acerto ligado a um pedido (peça que voltou com defeito vira perda). Vale também para kit: mexe em cada peça. */
+    public function correct(Variant $variant, int $change, string $reason): void
+    {
+        $this->apply($variant, $change < 0 ? 'saida' : 'entrada', $change, 0, null, $reason);
+    }
+
     public function reserve(Variant $variant, int $quantity, ?string $orderId = null, ?string $reason = null): void
     {
         $this->apply($variant, 'reserva', 0, $this->positive($quantity), $orderId, $reason);

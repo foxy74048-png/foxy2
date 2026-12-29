@@ -22,6 +22,12 @@ return [
     | No teste grátis valem os limites de "trial_limits".
     */
     'plans' => [
+        // Loja de bairro que vende só pelo Commerce da Cidade, pela loja própria e no balcão (sem marketplace).
+        'cidade' => [
+            'name' => 'Loja da Cidade', 'price_cents' => 3990,
+            'stripe_price' => env('COMMERCE_STRIPE_PRICE_CIDADE'),
+            'limits' => ['users' => 2, 'products' => 150, 'channels' => 0],
+        ],
         'inicial' => [
             'name' => 'Inicial', 'price_cents' => 7900,
             'stripe_price' => env('COMMERCE_STRIPE_PRICE_INICIAL'),
@@ -42,6 +48,16 @@ return [
     'trial_limits' => ['users' => 5, 'products' => 2000, 'channels' => 3],
 
     'invitation_days' => 7,
+
+    /*
+    | Limite de receita bruta do MEI por ano-calendário e por mês (quem abre no meio do ano). 2027 e 2028: LC 238/2026,
+    | arts. 2º e 10. Ano sem linha usa o mais próximo.
+    */
+    'mei_limits' => [
+        2026 => ['year' => 8100000, 'month' => 675000],
+        2027 => ['year' => 11000000, 'month' => 916667],
+        2028 => ['year' => 14000000, 'month' => 1166667],
+    ],
 
     /*
     | Commerce da Cidade: segmentos das lojas e WhatsApp da Foxy para o lojista pedir para entrar enquanto o

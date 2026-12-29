@@ -102,7 +102,7 @@ class FulfillmentService
     }
 
     /**
-     * O que precisa estar na caixa do pedido, peça a peça (kit aberto nas peças).
+     * O que precisa estar na caixa do pedido, peça a peça (kit aberto nas peças; o que foi devolvido não vai).
      *
      * @return array<int, array{variant_id: ?string, sku: string, name: string, gtin: ?string, quantity: int}>
      */
@@ -111,22 +111,25 @@ class FulfillmentService
         $order->loadMissing('items.variant');
         $units = [];
         foreach ($order->items as $item) {
+            if ($item->remaining() === 0) {
+                continue;
+            }
             $variant = $item->variant;
             if ($variant?->is_kit) {
                 foreach (KitComponent::with('component.product')->where('kit_variant_id', $variant->id)->get() as $piece) {
                     if ($piece->component) {
-                        $this->addUnit($units, $piece->component, $piece->quantity * $item->quantity);
+                        $this->addUnit($units, $piece->component, $piece->quantity * $item->remaining());
                     }
                 }
 
                 continue;
             }
             if ($variant) {
-                $this->addUnit($units, $variant, $item->quantity, $item->name);
+                $this->addUnit($units, $variant, $item->remaining(), $item->name);
 
                 continue;
             }
-            $units['sku:'.$item->sku] = ['variant_id' => null, 'sku' => $item->sku, 'name' => $item->name, 'gtin' => null, 'quantity' => $item->quantity];
+            $units['sku:'.$item->sku] = ['variant_id' => null, 'sku' => $item->sku, 'name' => $item->name, 'gtin' => null, 'quantity' => $item->remaining()];
         }
 
         return array_values($units);

@@ -6,6 +6,7 @@ use App\Commerce\Catalog\KitComponent;
 use App\Commerce\Catalog\Variant;
 use App\Commerce\Finance\FinanceService;
 use App\Commerce\Inventory\StockService;
+use App\Commerce\Returns\OrderReturn;
 use App\Commerce\Stores\Store;
 use App\Platform\Audit\Audit;
 use App\Platform\Context\ExecutionContext;
@@ -206,6 +207,9 @@ class OrderService
         DB::transaction(function () use ($order, $reason, $onlyUnpaid) {
             $this->lock($order);
             $this->guardStatus($order, $onlyUnpaid ? ['awaiting_payment'] : ['awaiting_payment', 'paid', 'in_fulfillment', 'shipped'], 'cancelar');
+            if (! $order->connection_id && OrderReturn::where('order_id', $order->id)->where('status', 'requested')->exists()) {
+                throw ValidationException::withMessages(['status' => 'O cliente pediu a devolução deste pedido. Conclua por "Devolução", para o dinheiro também ficar registrado.']);
+            }
             $this->stock->undo($order->id);
 
             $notes = trim(($order->notes ? $order->notes."\n" : '').($reason ? 'Cancelado: '.$reason : ''));
@@ -239,8 +243,8 @@ class OrderService
         if ($item->order_id !== $order->id || ! $item->variant_id) {
             throw ValidationException::withMessages(['exchange' => 'Esse item não pode ser trocado.']);
         }
-        if ($quantity < 1 || $quantity > $item->quantity) {
-            throw ValidationException::withMessages(['exchange' => "Dá para trocar de 1 a {$item->quantity} unidade(s) deste item."]);
+        if ($quantity < 1 || $quantity > $item->remaining()) {
+            throw ValidationException::withMessages(['exchange' => "Dá para trocar de 1 a {$item->remaining()} unidade(s) deste item."]);
         }
         if ($new->id === $item->variant_id) {
             throw ValidationException::withMessages(['exchange' => 'Escolha uma peça diferente da que está no pedido.']);

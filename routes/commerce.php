@@ -24,6 +24,7 @@ use App\Commerce\Http\ImportController;
 use App\Commerce\Http\InvitationController;
 use App\Commerce\Http\ListingController;
 use App\Commerce\Http\OrderController;
+use App\Commerce\Http\OrderReturnController;
 use App\Commerce\Http\ProductController;
 use App\Commerce\Http\QuickProductController;
 use App\Commerce\Http\ProfileController;
@@ -202,6 +203,7 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
             Route::get('/estao-procurando', [StoreCityRequestController::class, 'index'])->name('city-requests');
             Route::post('/estao-procurando/{cityRequest}', [StoreCityRequestController::class, 'answer'])->middleware('throttle:30,1,procurando')->name('city-requests.answer');
             Route::post('/pedidos/{order}/entregador', [StoreCourierController::class, 'call'])->middleware('throttle:30,1')->name('orders.courier');
+            Route::get('/devolucoes', [OrderReturnController::class, 'index'])->name('returns');
             Route::get('/pedidos/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::post('/pedidos/{order}/editar', [OrderController::class, 'update'])->name('orders.update');
             Route::post('/pedidos/{order}/trocar', [OrderController::class, 'exchange'])->name('orders.exchange');
@@ -227,6 +229,11 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
             Route::post('/clientes', [CustomerController::class, 'store'])->name('customers.store');
             Route::get('/clientes/{customer}', [CustomerController::class, 'show'])->name('customers.show');
             Route::post('/clientes/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+        });
+        Route::middleware(['commerce.can:commerce.orders.cancel', 'throttle:30,1,devolucao-loja'])->group(function () {
+            Route::post('/pedidos/{order}/devolver', [OrderReturnController::class, 'store'])->name('orders.return');
+            Route::post('/devolucoes/{return}/encerrar', [OrderReturnController::class, 'refuse'])->name('returns.refuse');
+            Route::post('/devolucoes/{return}/desfazer', [OrderReturnController::class, 'undo'])->name('returns.undo');
         });
         Route::post('/pedidos/{order}/cancelar', [OrderController::class, 'cancel'])->middleware('commerce.can:commerce.orders.cancel')->name('orders.cancel');
         Route::post('/pedidos/{order}/nota/{document}/cancelar', [FiscalController::class, 'cancel'])->middleware(['commerce.can:commerce.orders.cancel', 'throttle:10,1'])->name('orders.fiscal.cancel');
@@ -356,4 +363,6 @@ Route::prefix('{slug}')->where(['slug' => '[a-z0-9-]+'])->middleware('commerce.p
     Route::post('/finalizar', [StorefrontController::class, 'place'])->middleware('throttle:10,1,finalizar')->block(15, 15)->name('place');
     Route::get('/pedido/{order}', [StorefrontController::class, 'order'])->middleware('signed')->name('order');
     Route::post('/pedido/{order}/avaliar', [StorefrontController::class, 'review'])->middleware(['signed', 'throttle:10,1,avaliar'])->name('review');
+    Route::post('/pedido/{order}/cancelar', [StorefrontController::class, 'cancelOrder'])->middleware(['signed', 'throttle:10,1,cancelar'])->name('order.cancel');
+    Route::post('/pedido/{order}/devolver', [StorefrontController::class, 'requestReturn'])->middleware(['signed', 'throttle:10,1,devolver'])->name('order.return');
 });

@@ -11,6 +11,10 @@ use App\Commerce\City\CityCatalog;
 use App\Commerce\City\Review;
 use App\Commerce\Inventory\StockService;
 use App\Commerce\Orders\Order;
+use App\Commerce\Orders\OrderService;
+use App\Commerce\Returns\OrderReturnNotification;
+use App\Commerce\Returns\ReturnService;
+use App\Commerce\Storefront\Buyer;
 use App\Commerce\Storefront\Cart;
 use App\Commerce\Storefront\PixCode;
 use App\Commerce\Storefront\PlaceOrder;
@@ -66,7 +70,6 @@ class StorefrontController
             'filters' => $filters,
             'reviews' => Review::visible()->latest()->limit(6)->get(),
             'score' => Review::scores([$this->store($request)->organization_id])->first(),
-            'cartCount' => $this->cart->count($this->store($request)),
         ]);
     }
 
@@ -77,7 +80,6 @@ class StorefrontController
         return view('storefront.product', [
             'product' => $product,
             'available' => $this->stock->availability($product->variants),
-            'cartCount' => $this->cart->count($this->store($request)),
         ]);
     }
 
@@ -100,7 +102,6 @@ class StorefrontController
             'products' => $products,
             'available' => $available,
             'chat' => $store->whatsappLink('Oi! Vi a seleção "'.$selection->title.'" e queria saber: '),
-            'cartCount' => $this->cart->count($store),
         ]);
     }
 
@@ -162,7 +163,7 @@ class StorefrontController
             return redirect()->route('commerce.storefront.home', $store->slug);
         }
 
-        return view('storefront.cart', ['lines' => $this->cart->lines($store), 'cartCount' => $this->cart->count($store)]);
+        return view('storefront.cart', ['lines' => $this->cart->lines($store)]);
     }
 
     public function update(Request $request): RedirectResponse
@@ -187,7 +188,7 @@ class StorefrontController
             return redirect()->route('commerce.storefront.home', $store->slug);
         }
 
-        return view('storefront.checkout', ['buyer' => session('commerce_buyer', []), 'lines' => $lines, 'cartCount' => $this->cart->count($store)]);
+        return view('storefront.checkout', ['buyer' => session('commerce_buyer', []), 'lines' => $lines]);
     }
 
     public function place(Request $request, PlaceOrder $checkout): RedirectResponse
@@ -195,14 +196,8 @@ class StorefrontController
         $store = $this->store($request);
         $options = $store->deliveryOptions();
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'phone' => ['required', 'string', 'min:10', 'max:30'],
-            'email' => ['nullable', 'email', 'max:255'],
             'delivery' => [$options ? 'required' : 'nullable', Rule::in(array_keys($options))],
-            'address' => [Rule::requiredIf(filled($request->input('delivery')) && $request->input('delivery') !== 'pickup'), 'nullable', 'string', 'max:500'],
-            'city' => ['nullable', 'string', 'max:80'],
-            'notes' => ['nullable', 'string', 'max:1000'],
-        ], [], ['name' => 'nome', 'phone' => 'WhatsApp', 'delivery' => 'entrega', 'address' => 'endereço']);
+        ] + Buyer::rules([$request->input('delivery')]), [], Buyer::NAMES);
 
         $lines = $this->cart->lines($store);
         if ($lines->isEmpty() || $store->isCatalog()) {
@@ -215,7 +210,7 @@ class StorefrontController
             throw ValidationException::withMessages(['cart' => $problem]);
         }
 
-        $request->session()->put('commerce_buyer', array_intersect_key($data, array_flip(['name', 'phone', 'email', 'address'])));
+        Buyer::remember($request, $data);
         $order = $checkout->create($store, $lines, $data, $request->attributes->get('storefront.via'));
         $this->cart->clear($store);
         $request->session()->put('loja.'.$store->id.'.last_order', ['url' => PlaceOrder::url($store, $order), 'at' => now()->timestamp]);
@@ -236,10 +231,40 @@ class StorefrontController
         return redirect()->to(PlaceOrder::url($this->store($request), $order))->with('status', 'Obrigado pela avaliação!');
     }
 
+    /** O comprador desiste antes de pagar: cancela na hora e as peças voltam. */
+    public function cancelOrder(Request $request, string $slug, string $order, OrderService $orders): RedirectResponse
+    {
+        $order = Order::with('customer')->where('channel', 'loja')->findOrFail($order);
+        $request->validate(['unpaid' => ['accepted']], ['unpaid.accepted' => 'Se você já pagou, não cancele por aqui: fale com a loja no WhatsApp.']);
+        if ($order->status === 'awaiting_payment') {
+            $orders->cancel($order, 'pelo comprador, na página do pedido', onlyUnpaid: true);
+            OrderReturnNotification::dispatchFor($this->store($request), $order, null);
+        }
+
+        return redirect()->to(PlaceOrder::url($this->store($request), $order))->with('status', 'Pedido cancelado.');
+    }
+
+    /** Desistência ou defeito, pela mesma página da compra (Decreto 7.962/2013, art. 5º). */
+    public function requestReturn(Request $request, string $slug, string $order, ReturnService $returns): RedirectResponse
+    {
+        $order = Order::with('customer', 'items')->where('channel', 'loja')->findOrFail($order);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(['arrependimento', 'defeito'])],
+            'reason' => ['nullable', 'required_if:kind,defeito', 'string', 'max:1000'],
+            'pix_key' => ['nullable', 'string', 'max:140'],
+        ], ['reason.required_if' => 'Conte o que veio errado.'], ['kind' => 'motivo', 'reason' => 'o que aconteceu', 'pix_key' => 'chave Pix']);
+        $return = $returns->request($order, $data['kind'], $data['reason'] ?? null, $data['pix_key'] ?? null);
+        if ($return->wasRecentlyCreated) {
+            OrderReturnNotification::dispatchFor($this->store($request), $order, $return);
+        }
+
+        return redirect()->to(PlaceOrder::url($this->store($request), $order))->with('status', 'Recebemos o seu pedido de devolução.');
+    }
+
     /** Página do pedido para o comprador (link assinado: só quem tem o link vê). */
     public function order(Request $request, string $slug, string $order): View
     {
-        $order = Order::with('items')->where('channel', 'loja')->findOrFail($order);
+        $order = Order::with('items', 'returns.payable')->where('channel', 'loja')->findOrFail($order);
         $store = $this->store($request);
         $pix = $store->pixReady() && $order->status === 'awaiting_payment'
             ? PixCode::payload($store->pix_key, $store->pix_name, $store->pix_city, $order->total_cents, 'PEDIDO'.$order->number)
@@ -253,10 +278,10 @@ class StorefrontController
             'order' => $order,
             'review' => $order->status === 'completed' ? Review::where('order_id', $order->id)->first() : null,
             'reviewUrl' => $order->status === 'completed' ? URL::signedRoute('commerce.storefront.review', ['slug' => $store->slug, 'order' => $order->id]) : null,
+            'returnKinds' => $order->returns->contains('status', 'requested') ? [] : ReturnService::buyerKinds($order),
             'pix' => $pix,
             'qr' => $pix ? PixCode::qrSvg($pix) : null,
             'whatsapp' => $store->whatsappLink($summary),
-            'cartCount' => $this->cart->count($store),
         ]);
     }
 

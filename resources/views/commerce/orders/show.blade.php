@@ -6,8 +6,8 @@
     @include('commerce.status')
 
     <div class="grid cards">
-        <div class="card"><div class="muted">Situação</div><h2 style="margin:4px 0;font-size:1.2rem;">{{ $order->statusLabel() }}</h2><div class="helper">{{ $order->channelLabel() }}{{ $order->source === 'cidade' ? ' · veio do Commerce da Cidade' : '' }}{{ $order->external_id ? ' · '.$order->external_id : '' }}</div></div>
-        <div class="card"><div class="muted">Total</div><h2 style="margin:4px 0;">{{ $money($order->total_cents) }}</h2><div class="helper">{{ \App\Commerce\Orders\Order::PAYMENT_METHODS[$order->payment_method] ?? 'pagamento não informado' }}</div></div>
+        <div class="card"><div class="muted">Situação</div><h2 style="margin:4px 0;font-size:1.2rem;">{{ $order->statusLabel() }}{{ $order->isFullyReturned() ? ' · devolvido' : '' }}</h2><div class="helper">{{ $order->channelLabel() }}{{ $order->source === 'cidade' ? ' · veio do Commerce da Cidade' : '' }}{{ $order->external_id ? ' · '.$order->external_id : '' }}</div></div>
+        <div class="card"><div class="muted">Total</div><h2 style="margin:4px 0;">{{ $money($order->total_cents) }}</h2><div class="helper">{{ \App\Commerce\Orders\Order::PAYMENT_METHODS[$order->payment_method] ?? 'pagamento não informado' }}{{ $order->returned_cents ? ' · devolvido '.$money($order->returned_cents) : '' }}</div></div>
         <div class="card"><div class="muted">Lucro bruto</div><h2 style="margin:4px 0;">{{ $order->status === 'canceled' ? '—' : $money($order->profitCents()) }}</h2><div class="helper">taxas {{ $money($order->fee_cents) }} · custo {{ $money($order->cost_cents) }}</div></div>
         <div class="card"><div class="muted">Cliente</div><h2 style="margin:4px 0;font-size:1.1rem;">@if ($order->customer)<a href="{{ route('commerce.customers.show', $order->customer) }}">{{ $order->customer->name }}</a>@else — @endif</h2><div class="helper">{{ $order->customer?->phone }}</div></div>
     </div>
@@ -24,7 +24,7 @@
         </div>
     @endif
 
-    @if ($order->channel === 'loja' && $order->status === 'completed' && ($digits = preg_replace('/\D/', '', (string) $order->customer?->phone)) !== '')
+    @if ($order->channel === 'loja' && $order->status === 'completed' && ! $order->isFullyReturned() && ($digits = preg_replace('/\D/', '', (string) $order->customer?->phone)) !== '')
         <div class="card" style="margin-top:16px;"><a class="button secondary" target="_blank" rel="noopener" href="https://wa.me/{{ strlen($digits) <= 11 ? '55'.$digits : $digits }}?text={{ rawurlencode('Olá! Obrigado pela compra na '.$currentStore->name.'. Pode contar como foi? '.\App\Commerce\Storefront\PlaceOrder::url($currentStore, $order)) }}">Pedir avaliação pelo WhatsApp</a></div>
     @endif
 
@@ -80,7 +80,7 @@
         <div class="table-wrap"><table>
             <thead><tr><th>Item</th><th>SKU</th><th style="text-align:right;">Qtd.</th><th style="text-align:right;">Preço</th><th style="text-align:right;">Total</th></tr></thead>
             <tbody>
-                @foreach ($order->items as $i)<tr><td>{{ $i->name }}</td><td>{{ $i->sku }}</td><td style="text-align:right;">{{ $i->quantity }}</td><td style="text-align:right;">{{ $money($i->unit_price_cents) }}</td><td style="text-align:right;">{{ $money($i->total_cents) }}</td></tr>@endforeach
+                @foreach ($order->items as $i)<tr><td>{{ $i->name }}</td><td>{{ $i->sku }}</td><td style="text-align:right;">{{ $i->quantity }}@if ($i->returned_quantity)<div class="helper">{{ $i->returned_quantity }} voltou</div>@endif</td><td style="text-align:right;">{{ $money($i->unit_price_cents) }}</td><td style="text-align:right;">{{ $money($i->total_cents) }}</td></tr>@endforeach
             </tbody>
             <tfoot>
                 <tr><td colspan="4" style="text-align:right;">Subtotal</td><td style="text-align:right;">{{ $money($order->subtotal_cents) }}</td></tr>
@@ -106,7 +106,9 @@
         </div>
     @endif
 
-    @if ($order->status !== 'canceled' && $order->items->whereNotNull('variant_id')->isNotEmpty())
+    @include('commerce.orders._return')
+
+    @if ($order->status !== 'canceled' && $order->items->whereNotNull('variant_id')->isNotEmpty() && ! $order->isFullyReturned())
         @php($manualOrder = in_array($order->channel, \App\Commerce\Orders\Order::MANUAL_CHANNELS, true))
         <div class="card" style="margin-top:16px;">
             <h3 style="margin-top:0;">Trocar peça</h3>
@@ -220,7 +222,11 @@
                 @endif
                 @unless ($order->isFull())
                     <div><label for="e-ship">Como sai (expedição)</label><select id="e-ship" name="shipping_method"><option value="">—</option>@foreach (\App\Commerce\Orders\Order::SHIPPING_METHODS as $k => $l)@continue($k === 'full')<option value="{{ $k }}" @selected($order->shipping_method === $k)>{{ $l }}</option>@endforeach</select></div>
+                    @if (filled($order->shipping_address['street'] ?? null))
+                        @foreach (['street' => 'Rua', 'number' => 'Número', 'complement' => 'Complemento', 'district' => 'Bairro', 'city' => 'Cidade', 'state' => 'UF', 'zip' => 'CEP'] as $k => $l)<div><label for="e-{{ $k }}">{{ $l }}</label><input id="e-{{ $k }}" name="ship[{{ $k }}]" maxlength="{{ $k === 'state' ? 2 : 120 }}" value="{{ old('ship.'.$k, $order->shipping_address[$k] ?? '') }}"></div>@endforeach
+                    @else
                     <div style="grid-column:span 2;"><label for="e-address">Endereço de entrega</label><input id="e-address" name="address" maxlength="500" value="{{ old('address', $order->shipping_address['text'] ?? '') }}" placeholder="Rua, número, bairro, cidade/UF, CEP"></div>
+                    @endif
                 @endunless
                 @if (in_array($order->status, ['shipped', 'completed'], true))
                     <div><label for="e-tracking">Código de rastreio</label><input id="e-tracking" name="tracking_code" maxlength="60" value="{{ old('tracking_code', $order->tracking_code) }}"></div>

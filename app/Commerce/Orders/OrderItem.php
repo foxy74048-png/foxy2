@@ -19,7 +19,18 @@ class OrderItem extends Model
 
     protected $table = 'commerce_order_items';
 
-    protected $fillable = ['order_id', 'variant_id', 'product_id', 'sku', 'name', 'quantity', 'unit_price_cents', 'unit_cost_cents', 'total_cents'];
+    protected $fillable = ['order_id', 'variant_id', 'product_id', 'sku', 'name', 'quantity', 'unit_price_cents', 'unit_cost_cents', 'total_cents', 'returned_quantity'];
+
+    /** Peças que ficaram com o comprador. */
+    public function remaining(): int
+    {
+        return $this->quantity - (int) $this->returned_quantity;
+    }
+
+    public function netCents(): int
+    {
+        return $this->total_cents - $this->unit_price_cents * (int) $this->returned_quantity;
+    }
 
     public function variant(): BelongsTo
     {

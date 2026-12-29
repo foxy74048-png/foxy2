@@ -13,6 +13,7 @@ use Illuminate\Support\Collection;
 /**
  * Números do painel financeiro para um período e filtros (sempre dentro da loja do contexto).
  * Venda = pedido pago, separando, enviado ou concluído, pela data do pedido.
+ * O que foi devolvido ao comprador já sai do faturamento, no período da venda.
  * Lucro bruto = total − frete − taxas do canal − custo das mercadorias.
  */
 class FinanceReport
@@ -98,17 +99,18 @@ class FinanceReport
 
     private function totals(Carbon $from, Carbon $to): array
     {
-        $o = $this->orders($from, $to)->get(['total_cents', 'shipping_cents', 'fee_cents', 'cost_cents', 'discount_cents']);
-        $revenue = (int) $o->sum('total_cents');
+        $o = $this->orders($from, $to)->get(['total_cents', 'shipping_cents', 'fee_cents', 'cost_cents', 'returned_cents', 'returned_cost_cents', 'discount_cents']);
+        $revenue = (int) $o->sum(fn (Order $i) => $i->netCents());
         $net = $revenue - (int) $o->sum('shipping_cents');
-        $profit = $net - (int) $o->sum('fee_cents') - (int) $o->sum('cost_cents');
+        $profit = (int) $o->sum(fn (Order $i) => $i->profitCents());
 
         return [
             'revenue' => $revenue,
             'orders' => $o->count(),
             'ticket' => $o->count() > 0 ? intdiv($revenue, $o->count()) : 0,
             'fees' => (int) $o->sum('fee_cents'),
-            'cost' => (int) $o->sum('cost_cents'),
+            'cost' => (int) $o->sum('cost_cents') - (int) $o->sum('returned_cost_cents'),
+            'returned' => (int) $o->sum('returned_cents'),
             'discounts' => (int) $o->sum('discount_cents'),
             'shipping' => (int) $o->sum('shipping_cents'),
             'profit' => $profit,
@@ -133,7 +135,7 @@ class FinanceReport
             default => $d->copy()->startOfMonth(),
         };
 
-        $orders = $this->orders($this->from, $this->to)->get(['placed_at', 'total_cents', 'shipping_cents', 'fee_cents', 'cost_cents']);
+        $orders = $this->orders($this->from, $this->to)->get(['placed_at', 'total_cents', 'shipping_cents', 'fee_cents', 'cost_cents', 'returned_cents', 'returned_cost_cents']);
         $grouped = $orders->groupBy(fn (Order $o) => $start($o->placed_at)->format('Y-m-d'));
 
         $points = [];
@@ -146,7 +148,7 @@ class FinanceReport
                     'semana' => 'Semana de '.$cursor->format('d/m/Y'),
                     default => $months[$cursor->month - 1].'/'.$cursor->year,
                 },
-                'revenue' => (int) $group->sum('total_cents'),
+                'revenue' => (int) $group->sum(fn (Order $o) => $o->netCents()),
                 'profit' => (int) $group->sum(fn (Order $o) => $o->profitCents()),
                 'orders' => $group->count(),
             ];
@@ -158,14 +160,14 @@ class FinanceReport
     /** Por canal: faturamento, pedidos, taxas, lucro e margem. */
     public function byChannel(): Collection
     {
-        return $this->orders($this->from, $this->to)->get(['channel', 'total_cents', 'shipping_cents', 'fee_cents', 'cost_cents'])
+        return $this->orders($this->from, $this->to)->get(['channel', 'total_cents', 'shipping_cents', 'fee_cents', 'cost_cents', 'returned_cents', 'returned_cost_cents'])
             ->groupBy('channel')->map(fn ($g, $channel) => $this->row(Order::CHANNELS[$channel] ?? $channel, $g, $channel))
             ->sortByDesc('revenue')->values();
     }
 
     public function byPayment(): Collection
     {
-        return $this->orders($this->from, $this->to)->get(['payment_method', 'total_cents', 'shipping_cents', 'fee_cents', 'cost_cents'])
+        return $this->orders($this->from, $this->to)->get(['payment_method', 'total_cents', 'shipping_cents', 'fee_cents', 'cost_cents', 'returned_cents', 'returned_cost_cents'])
             ->groupBy(fn ($o) => $o->payment_method ?? 'indefinido')
             ->map(fn ($g, $m) => $this->row(Order::PAYMENT_METHODS[$m] ?? 'Não informado', $g, $m))
             ->sortByDesc('revenue')->values();
@@ -173,9 +175,9 @@ class FinanceReport
 
     private function row(string $label, Collection $orders, string $key): array
     {
-        $revenue = (int) $orders->sum('total_cents');
+        $revenue = (int) $orders->sum(fn (Order $i) => $i->netCents());
         $net = $revenue - (int) $orders->sum('shipping_cents');
-        $profit = $net - (int) $orders->sum('fee_cents') - (int) $orders->sum('cost_cents');
+        $profit = (int) $orders->sum(fn (Order $i) => $i->profitCents());
 
         return [
             'key' => $key, 'label' => $label, 'revenue' => $revenue, 'orders' => $orders->count(),
@@ -194,37 +196,37 @@ class FinanceReport
 
     public function topProducts(int $limit = 10): Collection
     {
-        $items = $this->items()->get(['product_id', 'name', 'quantity', 'total_cents', 'unit_cost_cents']);
+        $items = $this->items()->get(['product_id', 'name', 'quantity', 'total_cents', 'unit_price_cents', 'unit_cost_cents', 'returned_quantity']);
         $names = Product::whereIn('id', $items->pluck('product_id')->filter()->unique())->pluck('name', 'id');
 
         return $items->groupBy(fn ($i) => $i->product_id ?? $i->name)->map(fn ($g, $id) => [
             'label' => $names[$id] ?? $g->first()->name,
-            'quantity' => (int) $g->sum('quantity'),
-            'revenue' => (int) $g->sum('total_cents'),
-            'profit' => (int) $g->sum(fn ($i) => $i->total_cents - $i->unit_cost_cents * $i->quantity),
+            'quantity' => (int) $g->sum(fn (OrderItem $i) => $i->remaining()),
+            'revenue' => (int) $g->sum(fn (OrderItem $i) => $i->netCents()),
+            'profit' => (int) $g->sum(fn ($i) => $i->netCents() - $i->unit_cost_cents * $i->remaining()),
         ])->sortByDesc('revenue')->take($limit)->values();
     }
 
     public function byCategory(): Collection
     {
-        $items = $this->items()->get(['product_id', 'quantity', 'total_cents']);
+        $items = $this->items()->get(['product_id', 'quantity', 'total_cents', 'unit_price_cents', 'returned_quantity']);
         $products = Product::whereIn('id', $items->pluck('product_id')->filter()->unique())->pluck('category_id', 'id');
         $categories = Category::with('parent')->get()->keyBy('id');
 
         return $items->groupBy(fn ($i) => $products[$i->product_id] ?? 'sem')->map(fn ($g, $cat) => [
             'label' => $categories->get($cat)?->fullName() ?? 'Sem categoria',
-            'quantity' => (int) $g->sum('quantity'),
-            'revenue' => (int) $g->sum('total_cents'),
+            'quantity' => (int) $g->sum(fn (OrderItem $i) => $i->remaining()),
+            'revenue' => (int) $g->sum(fn (OrderItem $i) => $i->netCents()),
         ])->sortByDesc('revenue')->values();
     }
 
     public function topCustomers(int $limit = 8): Collection
     {
-        $orders = $this->orders($this->from, $this->to)->whereNotNull('customer_id')->get(['customer_id', 'total_cents']);
+        $orders = $this->orders($this->from, $this->to)->whereNotNull('customer_id')->get(['customer_id', 'total_cents', 'returned_cents']);
         $names = Customer::whereIn('id', $orders->pluck('customer_id')->unique())->pluck('name', 'id');
 
         return $orders->groupBy('customer_id')->map(fn ($g, $id) => [
-            'id' => $id, 'label' => $names[$id] ?? '—', 'orders' => $g->count(), 'revenue' => (int) $g->sum('total_cents'),
+            'id' => $id, 'label' => $names[$id] ?? '—', 'orders' => $g->count(), 'revenue' => (int) $g->sum(fn (Order $o) => $o->netCents()),
         ])->sortByDesc('revenue')->take($limit)->values();
     }
 }

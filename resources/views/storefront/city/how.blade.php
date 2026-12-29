@@ -8,7 +8,7 @@
         <h2>Entrega e retirada</h2>
         <p>A taxa e o pedido mínimo de cada loja aparecem antes de você fechar o pedido. Se comprar em duas lojas, são duas entregas.</p>
         <h2>Desistir da compra</h2>
-        <p>Em compras pela internet, você pode desistir em até 7 dias depois de receber o produto, com o dinheiro de volta (Código de Defesa do Consumidor, artigo 49). Avise a loja pelo WhatsApp.</p>
+        <p>Em compras pela internet, você pode desistir em até 7 dias depois de receber o produto, com o dinheiro de volta (Código de Defesa do Consumidor, artigo 49). Peça na própria página do pedido: a loja recebe na hora e você fica com o número do protocolo.</p>
         <h2>Deu problema?</h2>
         <p>Fale primeiro com a loja, pelo WhatsApp que está na página do pedido. Se não resolver, você pode procurar o Procon da sua cidade.</p>
         <h2>Avaliações</h2>

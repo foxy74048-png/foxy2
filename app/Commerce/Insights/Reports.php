@@ -9,6 +9,7 @@ use App\Commerce\Orders\Order;
 use App\Commerce\Orders\OrderItem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Relatórios do Commerce (docs/09, fatia 11), sempre dentro da loja do contexto. Venda = pedido pago,
@@ -28,16 +29,16 @@ class Reports
         $start = now()->startOfMonth()->subMonthsNoOverflow($months);
         $orders = Order::sold()->where('placed_at', '>=', $start)
             ->when($channel, fn ($q) => $q->where('channel', $channel))
-            ->get(['placed_at', 'total_cents', 'shipping_cents', 'fee_cents', 'cost_cents'])
+            ->get(['placed_at', 'total_cents', 'shipping_cents', 'fee_cents', 'cost_cents', 'returned_cents', 'returned_cost_cents'])
             ->groupBy(fn (Order $o) => $o->placed_at->format('Y-m'));
 
         $rows = collect();
         for ($i = $months; $i >= 0; $i--) {
             $month = now()->startOfMonth()->subMonthsNoOverflow($i);
             $group = $orders->get($month->format('Y-m'), collect());
-            $revenue = (int) $group->sum('total_cents');
+            $revenue = (int) $group->sum(fn (Order $o) => $o->netCents());
             $net = $revenue - (int) $group->sum('shipping_cents');
-            $profit = $net - (int) $group->sum('fee_cents') - (int) $group->sum('cost_cents');
+            $profit = (int) $group->sum(fn (Order $o) => $o->profitCents());
             $rows->push([
                 'label' => self::MONTHS[$month->month - 1],
                 'full' => self::MONTHS[$month->month - 1].'/'.$month->year.($i === 0 ? ' (até hoje)' : ''),
@@ -50,7 +51,7 @@ class Reports
 
         // O mês atual ainda não acabou: compara com os mesmos dias do mês anterior (dia 1 até hoje).
         $samePeriod = (int) Order::sold()->when($channel, fn ($q) => $q->where('channel', $channel))
-            ->whereBetween('placed_at', [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()])->sum('total_cents');
+            ->whereBetween('placed_at', [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()])->sum(DB::raw('total_cents - returned_cents'));
         $last = $rows->count() - 1;
 
         // O primeiro mês serve só de base para a variação do segundo.
@@ -75,13 +76,13 @@ class Reports
 
         // Vendas diretas + peças vendidas dentro de kits.
         $soldOrders = Order::sold()->select('id');
-        $items = OrderItem::whereIn('order_id', $soldOrders)->with('variant.components')->get(['order_id', 'variant_id', 'quantity']);
+        $items = OrderItem::whereIn('order_id', $soldOrders)->with('variant.components')->get(['order_id', 'variant_id', 'quantity', 'returned_quantity']);
         $placed = Order::sold()->pluck('placed_at', 'id');
         $sold = [];
         $last = [];
         foreach ($items as $item) {
             $date = Carbon::parse($placed[$item->order_id]);
-            $pieces = $item->variant?->is_kit ? $item->variant->components->map(fn ($c) => [$c->component_variant_id, $c->quantity * $item->quantity]) : collect([[$item->variant_id, $item->quantity]]);
+            $pieces = $item->variant?->is_kit ? $item->variant->components->map(fn ($c) => [$c->component_variant_id, $c->quantity * $item->remaining()]) : collect([[$item->variant_id, $item->remaining()]]);
             foreach ($pieces as [$id, $qty]) {
                 if ($date->gte($since)) {
                     $sold[$id] = ($sold[$id] ?? 0) + $qty;
@@ -120,18 +121,18 @@ class Reports
     public function abc(Carbon $from, Carbon $to): Collection
     {
         $items = OrderItem::whereIn('order_id', Order::sold()->whereBetween('placed_at', [$from, $to])->select('id'))
-            ->get(['product_id', 'name', 'quantity', 'total_cents', 'unit_cost_cents']);
+            ->get(['product_id', 'name', 'quantity', 'total_cents', 'unit_price_cents', 'unit_cost_cents', 'returned_quantity']);
         $names = Product::whereIn('id', $items->pluck('product_id')->filter()->unique())->pluck('name', 'id');
-        $total = max(1, (int) $items->sum('total_cents'));
+        $total = max(1, (int) $items->sum(fn (OrderItem $i) => $i->netCents()));
 
         $cumulative = 0;
 
         return $items->groupBy(fn ($i) => $i->product_id ?? $i->name)
             ->map(fn ($g, $id) => [
                 'label' => $names[$id] ?? $g->first()->name,
-                'revenue' => (int) $g->sum('total_cents'),
-                'quantity' => (int) $g->sum('quantity'),
-                'profit' => (int) $g->sum(fn ($i) => $i->total_cents - $i->unit_cost_cents * $i->quantity),
+                'revenue' => (int) $g->sum(fn (OrderItem $i) => $i->netCents()),
+                'quantity' => (int) $g->sum(fn (OrderItem $i) => $i->remaining()),
+                'profit' => (int) $g->sum(fn ($i) => $i->netCents() - $i->unit_cost_cents * $i->remaining()),
             ])
             ->sortByDesc('revenue')->values()
             ->map(function ($row) use (&$cumulative, $total) {

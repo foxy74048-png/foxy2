@@ -39,7 +39,7 @@ class ChannelController
 
         $limit = Plans::limit(ExecutionContext::current()->organization, 'channels');
         if ($limit !== null && ChannelConnection::where('status', '!=', 'disconnected')->count() >= $limit) {
-            return back()->withErrors(['channel' => "O seu plano permite {$limit} conta(s) de marketplace conectada(s). Para mais, mude de plano em Assinatura."]);
+            return back()->withErrors(['channel' => $limit === 0 ? 'O seu plano não inclui marketplaces. Para conectar, mude de plano em Assinatura.' : "O seu plano permite {$limit} conta(s) de marketplace conectada(s). Para mais, mude de plano em Assinatura."]);
         }
 
         // O "state" volta do canal e precisa bater com a sessão (impede que alguém conecte a conta dele na sua loja).

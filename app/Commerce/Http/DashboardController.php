@@ -45,7 +45,7 @@ class DashboardController
             ->section('Indicadores', ['Indicador' => 'text', 'Valor' => 'text'], [
                 ['Faturamento', Money::format($k['revenue'])], ['Pedidos', (string) $k['orders']], ['Ticket médio', Money::format($k['ticket'])],
                 ['Lucro bruto', Money::format($k['profit'])], ['Margem', number_format($k['margin'], 1, ',', '.').'%'],
-                ['Taxas dos canais', Money::format($k['fees'])], ['Custo das peças', Money::format($k['cost'])], ['Descontos', Money::format($k['discounts'])], ['Frete', Money::format($k['shipping'])],
+                ['Taxas dos canais', Money::format($k['fees'])], ['Custo das peças', Money::format($k['cost'])], ['Descontos', Money::format($k['discounts'])], ['Devoluções (já descontadas)', Money::format($k['returned'])], ['Frete', Money::format($k['shipping'])],
                 ['Cancelados', $k['canceled_count'].' ('.Money::format($k['canceled_cents']).', '.number_format($k['cancel_rate'], 1, ',', '.').'%)'],
                 ['Aguardando pagamento', $k['awaiting_count'].' ('.Money::format($k['awaiting_cents']).')'], ['Clientes novos', (string) $k['new_customers']],
             ])
@@ -80,6 +80,7 @@ class DashboardController
             'filters' => $filters,
             'setup' => Access::allows($membership, 'commerce.store.manage') ? SetupGuide::forDashboard($store) : [],
             'cityRequests' => $store->inCity() && Access::allows($membership, 'commerce.orders.manage') ? CityRequest::open($store->city_slug)->count() : 0,
+            'pendingReturns' => Access::allows($membership, 'commerce.orders.manage') ? \App\Commerce\Returns\OrderReturn::where('status', 'requested')->count() : 0,
             'teamCount' => Membership::active()->where('organization_id', $organization->getKey())->count(),
             // Peças (não kits) negativas ou no mínimo; o detalhe fica na tela de estoque.
             'lowStock' => StockLevel::whereHas('variant', fn ($q) => $q->where('status', 'active'))

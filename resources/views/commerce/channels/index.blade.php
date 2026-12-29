@@ -5,7 +5,7 @@
     @if (session('error'))<div class="alert error" style="margin-bottom:16px;">{{ session('error') }}</div>@endif
 
     <p class="muted" style="margin-top:0;">Conecte a conta de vendedor de cada marketplace. Depois, crie os anúncios em <a href="{{ route('commerce.listings') }}">Anúncios</a>: o estoque vai sozinho e os pedidos entram em Pedidos.
-        @if ($limit !== null) Seu plano permite {{ $limit }} conta(s) conectada(s).@endif</p>
+        @if ($limit === 0) Seu plano não inclui marketplaces. Para conectar, mude em Assinatura.@elseif ($limit !== null) Seu plano permite {{ $limit }} conta(s) conectada(s).@endif</p>
 
     <div class="grid cards">
         @foreach ($channels as $key => $channel)

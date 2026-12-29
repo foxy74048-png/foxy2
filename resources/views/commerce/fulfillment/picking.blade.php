@@ -26,7 +26,7 @@
             · {{ $order->customer?->name ?? 'sem cliente' }} · {{ $order->shippingLabel() ?? 'envio não informado' }}
             @if ($order->ship_by) · sair até {{ $order->ship_by->format('d/m H:i') }}@endif
             <ul style="margin:4px 0 0;padding-left:20px;">
-                @foreach ($order->items as $item)<li>{{ $item->quantity }}× {{ $item->name }} <span class="muted">({{ $item->sku }})</span></li>@endforeach
+                @foreach ($order->items as $item)@continue($item->remaining() === 0)<li>{{ $item->remaining() }}× {{ $item->name }} <span class="muted">({{ $item->sku }})</span></li>@endforeach
             </ul>
             @if ($order->notes)<div class="muted" style="white-space:pre-line;">{{ $order->notes }}</div>@endif
         </div>

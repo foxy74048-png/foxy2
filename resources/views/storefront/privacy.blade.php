@@ -4,12 +4,13 @@
         <p>Esta é a loja <strong>{{ $store->name }}</strong>. Para atender o seu pedido, pedimos alguns dados seus. Este aviso explica o que fazemos com eles, como manda a Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018).</p>
 
         <h3>Quais dados</h3>
-        <p>Nome, WhatsApp, e-mail (se você informar), endereço e cidade de entrega, e o que você comprou.</p>
+        <p>Nome, WhatsApp, e-mail (se você informar), CPF ou CNPJ (se você informar, para a nota), endereço de entrega e o que você comprou. Se pedir devolução, também o motivo e a chave Pix para receber o dinheiro.</p>
 
         <h3>Para quê</h3>
         <ul>
             <li>Registrar e separar o seu pedido, combinar a entrega ou o envio;</li>
             <li>Falar com você sobre o pedido e o pagamento (inclusive lembretes pelo WhatsApp, quando houver valor em aberto);</li>
+            <li>Cuidar de trocas e devoluções;</li>
             <li>Emitir nota fiscal e cumprir obrigações legais.</li>
         </ul>
         <p>A base legal é a execução do pedido que você fez e o cumprimento de obrigações legais. <strong>Não vendemos nem emprestamos os seus dados</strong> para ninguém.</p>

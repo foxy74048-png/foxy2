@@ -45,6 +45,8 @@
                 </tbody>
             </table></div>
         </div>
+    @elseif ($tab === 'mei')
+        @include('commerce._mei')
     @elseif ($tab === 'estoque')
         @php($statusLabels = \App\Commerce\Http\ReportController::STOCK_STATUS)
         <div class="kpis">

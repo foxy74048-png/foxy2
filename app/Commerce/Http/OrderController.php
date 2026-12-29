@@ -65,11 +65,11 @@ class OrderController
                 'Busca' => $filters['busca'] ?? null,
             ])
             ->section(null, ['Pedido' => 'int', 'Data' => 'datetime', 'Canal' => 'text', 'Situação' => 'text', 'Cliente' => 'text', 'Pagamento' => 'text',
-                'Subtotal' => 'money', 'Desconto' => 'money', 'Frete' => 'money', 'Taxas do canal' => 'money', 'Total' => 'money', 'Custo' => 'money', 'Lucro bruto' => 'money', 'Nota fiscal' => 'text', 'Chave NF-e' => 'text:planilha'],
+                'Subtotal' => 'money', 'Desconto' => 'money', 'Frete' => 'money', 'Taxas do canal' => 'money', 'Total' => 'money', 'Custo' => 'money', 'Lucro bruto' => 'money', 'Nota fiscal' => 'text', 'Chave NF-e' => 'text:planilha', 'Devolvido' => 'money:planilha'],
                 $orders->map(fn (Order $o) => [
                     $o->number, $o->placed_at, $o->channelLabel(), $o->statusLabel(), $o->customer?->name, Order::PAYMENT_METHODS[$o->payment_method] ?? null,
                     $o->subtotal_cents, $o->discount_cents, $o->shipping_cents, $o->fee_cents, $o->total_cents, $o->cost_cents, $o->status === 'canceled' ? null : $o->profitCents(),
-                    $o->invoices->first()?->number, $o->invoices->first()?->access_key ? "\u{200B}".$o->invoices->first()->access_key : null,
+                    $o->invoices->first()?->number, $o->invoices->first()?->access_key ? "\u{200B}".$o->invoices->first()->access_key : null, (int) $o->returned_cents,
                 ]))
             ->download($format);
     }
@@ -164,7 +164,7 @@ class OrderController
         $store = $request->attributes->get('commerce.store');
 
         return view('commerce.orders.show', [
-            'order' => $order->load('items', 'customer', 'fiscalDocuments', 'receivables'),
+            'order' => $order->load('items', 'customer', 'fiscalDocuments', 'receivables', 'returns.payable'),
             'couriers' => $order->canCallCourier() && $store->inCity() ? Courier::available($store->city_slug)->get() : collect(),
             'fiscalSettings' => $fiscalSettings = \App\Commerce\Fiscal\FiscalSettings::current(),
             'fiscalProblems' => $fiscalSettings ? app(\App\Commerce\Fiscal\FiscalService::class)->problems($order, $fiscalSettings) : [],
@@ -192,6 +192,8 @@ class OrderController
             'shipping' => ['nullable', 'string', 'max:20'],
             'shipping_method' => ['nullable', Rule::in(array_diff(array_keys(Order::SHIPPING_METHODS), ['full']))],
             'address' => ['nullable', 'string', 'max:500'],
+            'ship' => ['nullable', 'array'],
+            'ship.*' => ['nullable', 'string', 'max:120'],
         ], [], ['notes' => 'observações', 'tracking_code' => 'rastreio', 'discount' => 'desconto', 'shipping' => 'frete', 'shipping_method' => 'forma de envio', 'address' => 'endereço']);
 
         $changes = ['notes' => $data['notes'] ?? null];
@@ -201,6 +203,11 @@ class OrderController
         if ($request->has('address')) {
             // Endereço digitado substitui só o texto livre; endereço estruturado do marketplace fica.
             $changes['shipping_address'] = array_merge($order->shipping_address ?? [], ['text' => $data['address'] ?? null]);
+        }
+        if ($request->has('ship')) {
+            // Endereço em campos (loja própria e sacola da cidade).
+            $ship = array_intersect_key($data['ship'], array_flip(['street', 'number', 'complement', 'district', 'city', 'state', 'zip']));
+            $changes['shipping_address'] = array_merge($changes['shipping_address'] ?? $order->shipping_address ?? [], $ship);
         }
         if ($request->has('tracking_code')) {
             $changes['tracking_code'] = $data['tracking_code'] ?? null;

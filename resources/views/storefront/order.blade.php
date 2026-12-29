@@ -3,7 +3,18 @@
     <h1 style="margin-top:0;">Pedido #{{ $order->number }}</h1>
     <p class="muted">Situação: <strong>{{ $order->statusLabel() }}</strong></p>
 
-    @if ($reviewUrl && ! $review?->hidden_at)
+    @foreach ($order->returns->whereNotIn('status', ['undone']) as $r)
+        <div class="card" style="margin-bottom:16px;">
+            <h3 style="margin:0 0 6px;">Devolução: {{ mb_strtolower($r->statusLabel()) }}</h3>
+            <p style="margin:0;">{{ $r->kindLabel() }}. {{ $r->origin === 'buyer' ? 'Recebemos o seu pedido' : 'Registrada pela loja' }} em {{ $r->created_at->format('d/m/Y') }} às {{ $r->created_at->format('H:i') }}. Protocolo <strong>{{ $r->protocol() }}</strong>.</p>
+            @if ($r->status === 'requested')<p style="margin:8px 0 0;">A loja vai falar com você para combinar a volta do produto e do dinheiro.</p>@endif
+            @if ($r->status === 'done' && $r->refund_cents)<p style="margin:8px 0 0;">Valor: <strong>{{ $money($r->refund_cents) }}</strong>. {{ $r->moneyLabel() }}.</p>@endif
+            @if ($r->answer)<p style="margin:8px 0 0;white-space:pre-line;overflow-wrap:anywhere;">A loja respondeu: {{ $r->answer }}</p>@endif
+            @if ($r->status === 'refused')<p class="muted" style="margin:8px 0 0;">Não concorda? Fale com a loja. Você também pode procurar o Procon da sua cidade.</p>@endif
+        </div>
+    @endforeach
+
+    @if ($reviewUrl && ! $order->isFullyReturned() && ! $review?->hidden_at)
         <form method="POST" action="{{ $reviewUrl }}" class="card" style="margin-bottom:24px;display:grid;gap:12px;">
             @csrf
             <h3 style="margin:0;">{{ $review ? 'Sua avaliação' : 'Como foi comprar aqui?' }}</h3>
@@ -28,6 +39,9 @@
             @elseif ($order->status === 'awaiting_payment')
                 <h3 style="margin-top:0;">Pagamento</h3>
                 <p>A loja vai combinar o pagamento com você pelo WhatsApp.</p>
+            @elseif ($order->status === 'canceled')
+                <h3 style="margin-top:0;">Pedido cancelado</h3>
+                <p>Não faça o Pix deste pedido.</p>
             @else
                 <h3 style="margin-top:0;">Obrigado!</h3>
                 <p>O pagamento já foi confirmado pela loja.</p>
@@ -45,4 +59,22 @@
             <p class="muted" style="white-space:pre-line;">{{ $order->notes }}</p>
         </div>
     </div>
+
+    @php($signed = fn (string $route) => \Illuminate\Support\Facades\URL::signedRoute($route, ['slug' => $store->slug, 'order' => $order->id]))
+    @if ($order->status === 'awaiting_payment')
+        <details class="card" style="margin-top:24px;" @if ($errors->has('unpaid')) open @endif><summary style="cursor:pointer;">Mudei de ideia, quero cancelar</summary>
+            <form method="POST" action="{{ $signed('commerce.storefront.order.cancel') }}" style="display:grid;gap:12px;margin-top:12px;">@csrf
+                <label style="font-weight:400;display:flex;gap:8px;align-items:flex-start;"><input type="checkbox" name="unpaid" value="1" required style="width:auto;margin-top:5px;"> Ainda não paguei este pedido</label>
+                <div><button class="btn ghost" type="submit">Cancelar o pedido</button></div>
+                <p class="muted" style="margin:0;">Já pagou? Não cancele por aqui. Fale com a loja no WhatsApp.</p>
+            </form></details>
+    @elseif ($returnKinds)
+        <details class="card" style="margin-top:24px;" @if ($errors->hasAny(['kind', 'reason', 'pix_key'])) open @endif><summary style="cursor:pointer;">Desistir da compra ou avisar um defeito</summary>
+            <form method="POST" action="{{ $signed('commerce.storefront.order.return') }}" style="display:grid;gap:14px;margin-top:12px;">@csrf
+                <div><label for="kind">O que aconteceu</label><select id="kind" name="kind" required>@foreach ($returnKinds as $k => $l)<option value="{{ $k }}" @selected(old('kind') === $k)>{{ $k === 'arrependimento' ? 'Desisti da compra (até 7 dias depois de receber)' : 'Veio com defeito ou errado' }}</option>@endforeach</select></div>
+                <div><label for="reason">Conte para a loja</label><textarea id="reason" name="reason" rows="3" maxlength="1000">{{ old('reason') }}</textarea><span class="muted">Na desistência, não precisa explicar.</span></div>
+                <div><label for="pix_key">Sua chave Pix, para receber o dinheiro de volta (opcional)</label><input id="pix_key" name="pix_key" value="{{ old('pix_key') }}" maxlength="140" autocomplete="off"></div>
+                <div><button class="btn" type="submit">Pedir devolução</button></div>
+            </form></details>
+    @endif
 </x-storefront::layout>

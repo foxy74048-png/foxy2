@@ -4,6 +4,7 @@ namespace App\Commerce\Orders;
 
 use App\Commerce\Finance\Receivable;
 use App\Commerce\Fiscal\FiscalDocument;
+use App\Commerce\Returns\OrderReturn;
 use App\Platform\Organizations\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -78,6 +79,7 @@ class Order extends Model
         'shipping_cents', 'fee_cents', 'total_cents', 'cost_cents', 'tracking_code', 'notes', 'created_by', 'placed_at',
         'paid_at', 'shipped_at', 'completed_at', 'canceled_at', 'reserved_until',
         'shipping_method', 'ship_by', 'picked_at', 'checked_at', 'shipping_address', 'external_shipment_id', 'connection_id', 'external_pack_id',
+        'returned_cents', 'returned_cost_cents',
     ];
 
     protected function casts(): array
@@ -125,10 +127,27 @@ class Order extends Model
         $query->whereIn('status', self::SOLD);
     }
 
-    /** Lucro bruto: total − frete cobrado − taxas do canal − custo das mercadorias. */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(OrderReturn::class)->latest()->orderByDesc('id');
+    }
+
+    /** Todas as peças voltaram. */
+    public function isFullyReturned(): bool
+    {
+        return $this->items->isNotEmpty() && $this->items->every(fn (OrderItem $i) => $i->remaining() === 0);
+    }
+
+    /** Total da venda menos o que foi devolvido ao comprador. */
+    public function netCents(): int
+    {
+        return $this->total_cents - (int) $this->returned_cents;
+    }
+
+    /** Lucro bruto: total − devoluções − frete cobrado − taxas do canal − custo das mercadorias que não voltaram. */
     public function profitCents(): int
     {
-        return $this->total_cents - $this->shipping_cents - $this->fee_cents - $this->cost_cents;
+        return $this->netCents() - $this->shipping_cents - $this->fee_cents - $this->cost_cents + (int) $this->returned_cost_cents;
     }
 
     public function statusLabel(): string

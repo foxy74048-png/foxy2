@@ -102,6 +102,8 @@ class CommerceHost
         - **Expedição (separar e enviar vários):** menu Expedição. Etapas Para separar › Separando › Prontos para despachar, filtro por forma de envio (coleta, agência, Flex, Correios, motoboy, retirada) e canal; prazo de despacho com aviso de atrasado. Marque os pedidos › "Separar e imprimir a lista" (cada peça uma vez, quantidade somada, kit aberto nas peças) › "Conferir" cada pedido passando o leitor de código de barras (ou o SKU) › "Etiquetas" (do marketplace num arquivo só; dos outros, etiqueta 10×15 do Foxy) › "Marcar como enviados" com o rastreio. Pedido do Full não passa pela expedição nem mexe no estoque da loja.
         - **Forma de envio e endereço:** no novo pedido ou em Editar dados do pedido ("Como sai" e endereço para a etiqueta).
         - **Cancelar:** abra o pedido › Cancelar pedido (só dono e gerente). As peças voltam ao estoque.
+        - **Devolução:** abra o pedido › Devolução › diga quantas peças voltaram e se vieram boas (voltam para a venda) ou com defeito (saem como perda) › Registrar. O valor já vem calculado, com o desconto, e pode ser mudado. Sem marcar "Já devolvi o dinheiro", ele entra em Financeiro › A pagar; no crediário, abate as parcelas em aberto. O Foxy não faz o Pix: a loja devolve pelo banco dela. Lançou errado? "Lancei errado, desfazer". Só dono e gerente.
+        - **Cliente pediu devolução:** o Painel avisa; a lista fica no menu Devoluções. Na loja própria, o cliente pede pela página do pedido: desistência em até 7 dias depois de receber, defeito em até 90.
         - Pedidos dos marketplaces entram sozinhos, já pagos, com a taxa do canal.
         - **Planilha:** Pedidos › Baixar planilha (abre no Excel, com os filtros da tela).
 
@@ -136,6 +138,9 @@ class CommerceHost
         - Filtros de período, canal, forma de pagamento e categoria, sempre no topo.
         - Lucro bruto = faturamento − frete − taxas dos canais − custo das mercadorias. Não inclui despesas fixas.
         - Para o lucro ficar certo, preencha o custo de cada variante (abra o produto).
+
+        ## Receita do MEI (dono e gerente)
+        - Relatórios › MEI: quanto vendeu por mês, com e sem nota, menos as devoluções, e quanto falta para o limite do ano. "Baixar PDF" traz o relatório mensal preenchido para imprimir e assinar. Só conta o que foi registrado no Foxy. Dúvida sobre imposto ou nota é com o contador.
 
         ## Financeiro (dono e gerente)
         - **A receber:** parcelas do crediário e contas avulsas. "Recebi" dá baixa no valor todo; recebeu uma parte, em outra data ou quer escolher a forma? Abra a conta › Registrar recebimento (o que faltar continua em aberto). Lançou errado? "Desfazer recebimento".
@@ -304,7 +309,7 @@ class CommerceHost
 
         return $order ? [
             'numero' => $order->number, 'no_canal' => $order->external_id, 'canal' => $order->channelLabel(), 'situacao' => $order->statusLabel(),
-            'data' => $order->placed_at->format('d/m/Y H:i'), 'cliente' => $order->customer?->name, 'total' => self::money($order->total_cents),
+            'data' => $order->placed_at->format('d/m/Y H:i'), 'cliente' => $order->customer?->name, 'total' => self::money($order->total_cents), 'devolvido' => self::money((int) $order->returned_cents),
             'rastreio' => $order->tracking_code, 'itens' => $order->items->map(fn ($i) => $i->quantity.' × '.$i->name.' ('.$i->sku.')')->all(),
         ] : ['encontrado' => false];
     }
@@ -381,7 +386,7 @@ class CommerceHost
 
         return [
             'nome' => $customer->name, 'whatsapp' => $customer->phone, 'cidade' => $customer->city,
-            'total_comprado' => self::money((int) $customer->orders()->whereIn('status', Order::SOLD)->sum('total_cents')),
+            'total_comprado' => self::money((int) $customer->orders()->whereIn('status', Order::SOLD)->sum(\Illuminate\Support\Facades\DB::raw('total_cents - returned_cents'))),
             'ultimos_pedidos' => $orders->map(fn ($o) => '#'.$o->number.' em '.$o->placed_at->format('d/m/Y').' — '.self::money($o->total_cents).' ('.$o->statusLabel().')')->all(),
             'deve_em_aberto' => self::money((int) $open->sum('amount_cents')),
             'parcelas_em_aberto' => $open->map(fn ($r) => $r->due_date->format('d/m/Y').': '.self::money($r->amount_cents).($r->isOverdue() ? ' (vencida)' : ''))->all(),

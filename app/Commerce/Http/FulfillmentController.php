@@ -44,7 +44,7 @@ class FulfillmentController
                 ])
                 ->section(null, ['Pedido' => 'int', 'Canal' => 'text', 'Cliente' => 'text', 'Envio' => 'text', 'Prazo' => 'datetime', 'Etapa' => 'text', 'Peças' => 'int'],
                     $query->get()->map(fn (Order $o) => [$o->number, $o->channelLabel(), $o->customer?->name, $o->shippingLabel(), $o->ship_by,
-                        FulfillmentService::STAGES[$o->fulfillmentStage()] ?? null, (int) $o->items->sum('quantity')]))
+                        FulfillmentService::STAGES[$o->fulfillmentStage()] ?? null, (int) $o->items->sum(fn ($i) => $i->remaining())]))
                 ->download($format);
         }
 

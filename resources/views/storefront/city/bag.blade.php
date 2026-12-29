@@ -34,7 +34,8 @@
                 <label>Seu nome<input name="name" value="{{ old('name', $buyer['name'] ?? '') }}" required maxlength="120" autocomplete="name"></label>
                 <label>WhatsApp<input name="phone" value="{{ old('phone', $buyer['phone'] ?? '') }}" required maxlength="30" autocomplete="tel" inputmode="tel"></label>
                 <label>E-mail (para receber os pedidos)<input type="email" name="email" value="{{ old('email', $buyer['email'] ?? '') }}" maxlength="255" autocomplete="email"></label>
-                <label>Endereço em {{ \Illuminate\Support\Str::beforeLast($cityLabel, ' - ') }} (rua, número e bairro)<input name="address" value="{{ old('address', $buyer['address'] ?? '') }}" maxlength="500" autocomplete="street-address"></label>
+                <p style="margin:0;">A entrega é em <strong>{{ $cityLabel }}</strong>.</p>
+                @include('storefront._address', ['askCity' => false])
                 <label>Observação<input name="notes" value="{{ old('notes') }}" maxlength="1000"></label>
                 <p class="muted" style="margin:0;">Seus dados vão só para as lojas desta sacola. As peças ficam reservadas por 48 horas.</p>
                 <div><button class="btn" type="submit" data-place>{{ $bags->count() === 1 ? 'Fazer o pedido e ver o Pix' : 'Fazer os '.$bags->count().' pedidos e ver os Pix' }}</button></div>

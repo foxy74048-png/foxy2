@@ -49,6 +49,15 @@ class BillingTest extends TestCase
         return 'http://'.config('foxy.hosts.commerce').$path;
     }
 
+    public function test_plano_da_cidade_nao_inclui_marketplace(): void
+    {
+        $this->actingAs($this->owner)->get($this->url('/app/assinatura'))->assertOk()->assertSee('Loja da Cidade')->assertSee('R$ 39,90/mês')->assertSee('sem marketplaces');
+        $this->subscription()->forceFill(['status' => 'active', 'plan' => 'cidade', 'stripe_subscription_id' => 'sub_teste'])->save();
+        config(['commerce.channels.mercadolivre.connector' => \App\Commerce\Channels\FakeConnector::class]);
+        $this->get($this->url('/app/canais'))->assertOk()->assertSee('Seu plano não inclui marketplaces');
+        $this->assertSame([2, 150, 0], array_map(fn ($k) => \App\Commerce\Billing\Plans::limit($this->store->organization, $k), ['users', 'products', 'channels']));
+    }
+
     private function subscription(): Subscription
     {
         return Subscription::where('organization_id', $this->store->organization_id)->firstOrFail();

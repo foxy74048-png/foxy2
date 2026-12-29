@@ -12,7 +12,7 @@
                 <tbody>
                     @foreach ($lines as $l)
                         <tr>
-                            <td>{{ $l['variant']->fullName() }}<div class="muted">{{ $money($l['variant']->price_cents) }} cada@if ($l['quantity'] > $l['available']) · <strong style="color:#8a1c1c;">só {{ $l['available'] }} disponível(is)</strong>@endif</div></td>
+                            <td>{{ $l['variant']->fullName() }}<div class="muted">{{ $money($l['variant']->price_cents) }} cada @if ($l['quantity'] > $l['available']) · <strong style="color:#8a1c1c;">só {{ $l['available'] }} disponível(is)</strong>@endif</div></td>
                             <td><input type="number" name="items[{{ $l['variant']->id }}]" value="{{ $l['quantity'] }}" min="0" max="99" aria-label="Quantidade de {{ $l['variant']->fullName() }}"></td>
                             <td style="text-align:right;white-space:nowrap;">{{ $money($l['total_cents']) }}</td>
                         </tr>

@@ -3,6 +3,7 @@
 namespace App\Commerce\Http;
 
 use App\Commerce\City\CityCatalog;
+use App\Commerce\Storefront\Buyer;
 use App\Commerce\Storefront\Cart;
 use App\Commerce\Storefront\PlaceOrder;
 use App\Commerce\Stores\Store;
@@ -45,15 +46,8 @@ class CityBagController
             return redirect()->route('commerce.city.bag', $city)->withInput()->with('status', 'Atualizamos as quantidades. Confira o total e finalize.');
         }
 
-        $rules = [
-            'name' => ['required', 'string', 'max:120'],
-            'phone' => ['required', 'string', 'min:10', 'max:30'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'address' => [Rule::requiredIf(collect((array) $request->input('delivery'))->contains(fn ($d) => $d !== 'pickup')), 'nullable', 'string', 'max:500'],
-            'notes' => ['nullable', 'string', 'max:1000'],
-            'delivery' => ['required', 'array'],
-        ];
-        $names = ['name' => 'nome', 'phone' => 'WhatsApp', 'address' => 'endereço', 'delivery' => 'entrega'];
+        $rules = Buyer::rules(array_values((array) $request->input('delivery')), askCity: false) + ['delivery' => ['required', 'array']];
+        $names = Buyer::NAMES;
         foreach ($bags as $bag) {
             $rules['delivery.'.$bag['store']->id] = ['required', Rule::in(array_keys($bag['store']->deliveryOptions()))];
             $names['delivery.'.$bag['store']->id] = 'entrega da '.$bag['store']->name;
@@ -61,11 +55,11 @@ class CityBagController
         $data = $request->validate($rules, [], $names);
 
         // Só nesta visita, para não digitar tudo de novo na próxima compra.
-        $request->session()->put('commerce_buyer', array_intersect_key($data, array_flip(['name', 'phone', 'email', 'address'])));
-        $buyerCity = $stores->first()->city_name;
+        $place = ['city' => $stores->first()->city_name, 'state' => $stores->first()->city_state];
+        Buyer::remember($request, $place + $data);
 
         // Ou fecha em todas as lojas, ou em nenhuma: quem compra não fica com metade do pedido.
-        $placed = DB::transaction(function () use ($bags, $data, $buyerCity) {
+        $placed = DB::transaction(function () use ($bags, $data, $place) {
             foreach ($bags as $bag) {
                 if ($problem = $this->checkout->problem($bag['store'], $bag['lines'], $data['delivery'][$bag['store']->id])) {
                     throw ValidationException::withMessages(['bag' => $problem]);
@@ -74,7 +68,7 @@ class CityBagController
 
             return $bags->map(fn (array $bag) => $this->in($bag['store'], fn () => [
                 'store' => $bag['store'],
-                'order' => $this->checkout->create($bag['store'], $bag['lines'], ['delivery' => $data['delivery'][$bag['store']->id], 'city' => $buyerCity] + $data, 'cidade'),
+                'order' => $this->checkout->create($bag['store'], $bag['lines'], ['delivery' => $data['delivery'][$bag['store']->id], ] + $place + $data, 'cidade'),
             ]));
         });
 

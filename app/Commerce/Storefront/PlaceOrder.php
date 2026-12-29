@@ -33,15 +33,19 @@ class PlaceOrder
             ? 'A entrega da '.$store->name.' é para pedidos a partir de '.Money::format($minimum).'.' : null;
     }
 
-    /** @param array{name: string, phone: string, email?: ?string, delivery?: ?string, address?: ?string, city?: ?string, notes?: ?string} $data */
+    /** @param array{name: string, phone: string, email?: ?string, document?: ?string, delivery?: ?string, street?: ?string, number?: ?string, complement?: ?string, district?: ?string, city?: ?string, state?: ?string, zip?: ?string, notes?: ?string} $data */
     public function create(Store $store, Collection $lines, array $data, ?string $source = null): Order
     {
         $key = $data['delivery'] ?? '';
         $delivery = $store->deliveryOptions()[$key] ?? null;
-        $address = $key === 'pickup' ? null : ($data['address'] ?? null);
+        // Retirada não leva endereço, mesmo que a pessoa tenha preenchido para outra loja da sacola.
+        $address = $key === 'pickup' || blank($data['street'] ?? null) ? [] : array_filter([
+            'street' => $data['street'], 'number' => $data['number'] ?? null, 'complement' => $data['complement'] ?? null,
+            'district' => $data['district'] ?? $delivery['zone'] ?? null, 'city' => $data['city'] ?? null, 'state' => $data['state'] ?? null, 'zip' => preg_replace('/\D/', '', (string) ($data['zip'] ?? '')),
+        ], fn ($v) => filled($v));
         $notes = trim(implode("\n", array_filter([
-            $delivery ? 'Entrega: '.$delivery['label'] : null,
-            $address ? 'Endereço: '.$address.(! empty($data['city']) ? ' — '.$data['city'] : '') : null,
+            $delivery ? (str_starts_with($delivery['label'], 'Entrega') ? '' : 'Entrega: ').$delivery['label'] : null,
+            $address ? 'Endereço: '.implode(' — ', (new Order(['shipping_address' => $address]))->addressLines()) : null,
             ! empty($data['notes']) ? 'Observação do comprador: '.$data['notes'] : null,
         ])));
 
@@ -49,11 +53,11 @@ class PlaceOrder
             'channel' => 'loja',
             'only_available' => true, // confere de novo com o saldo travado
             'source' => $source,
-            'customer' => array_filter(['name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'] ?? null, 'city' => $data['city'] ?? null]),
+            'customer' => array_filter(['name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'] ?? null, 'document' => Buyer::document($data['document'] ?? null), 'city' => $data['city'] ?? null, 'state' => $data['state'] ?? null]),
             'items' => $lines->map(fn ($l) => ['variant' => $l['variant'], 'quantity' => $l['quantity']])->all(),
             'shipping_cents' => $delivery['fee_cents'] ?? 0,
             'shipping_method' => ['pickup' => 'retirada', 'local' => 'local', 'shipping' => 'correios'][strtok($key, '-') ?: ''] ?? null,
-            'shipping_address' => ['name' => $data['name'], 'text' => $address, 'district' => $delivery['zone'] ?? null, 'city' => $data['city'] ?? null, 'phone' => $data['phone']],
+            'shipping_address' => ['name' => $data['name'], 'phone' => $data['phone']] + $address + ['district' => $delivery['zone'] ?? null, 'city' => $data['city'] ?? null],
             'payment_method' => 'pix',
             'notes' => $notes ?: null,
         ]);

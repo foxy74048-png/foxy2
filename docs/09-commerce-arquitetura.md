@@ -298,13 +298,24 @@ Pedido da dona após novos lojistas interessados: fazer tudo o que não depende 
 - **Lojista:** `/app/produtos/celular` (foto, nome, preço, quantidade, tamanhos). `commerce._shrink` diminui a foto no navegador e tira o GPS dela. `commerce_stores.simple_menu`: ligado em loja nova; as que já existiam seguem com o menu completo.
 - **Segurança:** `SecurityHeaders` em todo o endereço do Commerce (sem iframe de outro site, `nosniff`, localização só na própria página).
 
-## PROPOSTA, ainda não aprovada: nota fiscal na cidade e devolução (2026-12-23)
+## Devolução, endereço em campos e MEI (2026-12-23)
 
-**Nota hoje:** só NF-e (modelo 55), Simples, pelo Focus NFe. O pedido da loja própria não consegue emitir: o checkout não pede CPF e guarda o endereço num texto só, e a NF-e exige os campos separados.
+- **`Returns\ReturnService` é a única porta da devolução.** Numa transação, com o pedido travado: repõe a peça (`devolucao`) ou, com defeito, repõe e baixa como perda; soma em `order_items.returned_quantity` e `orders.returned_cents/returned_cost_cents`; e registra o dinheiro. A Foxy não devolve dinheiro.
+- **Dinheiro:** abate primeiro as parcelas em aberto do crediário; o resto vira conta a pagar (categoria `devolucao`), já paga se a loja marcou "Já devolvi". Pedido de marketplace não gera conta.
+- **Valor:** o desconto do pedido entra na proporção; a última devolução fecha os centavos. A loja pode mudar o valor.
+- **Tudo devolvido antes do envio** cancela o pedido. **Desfazer** tira a peça de novo e cancela a conta. Pedido com devolução pedida não pode ser só cancelado.
+- **Faturamento e lucro** usam `netCents()`/`remaining()`, no período da venda. Consulta nova de vendas deve usar os mesmos métodos. A separação também só conta o que ficou com o comprador.
+- **Comprador:** pela página assinada do pedido, cancela antes de pagar, desiste em até 7 dias do recebimento ou avisa defeito em até 90, e recebe o protocolo. A chave Pix fica criptografada.
+- **Compra (`Storefront\Buyer`):** rua, número, bairro, cidade e UF para entrega; CEP só obrigatório para postar; CPF/CNPJ opcional e conferido (inclui CNPJ com letras), fora da sessão. O bairro é o digitado; a região da taxa fica na observação.
+- **MEI (`Insights\MeiReport`, Relatórios › MEI):** receita por mês nas linhas do formulário oficial, com o limite do ano em `config('commerce.mei_limits')` (LC 238/2026 para 2027 e 2028). A devolução sai no mês em que aconteceu: **confirmar com contador**, assim como a exigência do relatório mensal a partir de 2027.
+
+## PROPOSTA, ainda não aprovada: nota ao consumidor e nota de devolução (2026-12-23)
+
+**Nota hoje:** só NF-e (modelo 55), Simples, pelo Focus NFe. Com o endereço em campos e o CPF, o pedido da loja própria já consegue emitir.
 
 **Regras consultadas (confirmar com contador):**
 - RICMS/MG 2023, Anexo V, art. 27, § 5º: NFC-e pode substituir a NF-e na entrega em domicílio a consumidor final, se a loja só vende dentro do estado. § 1º: exige credenciamento na SEF. § 6º, V: a vedação do e-commerce é para estabelecimento não varejista. Art. 40: cancelar NFC-e só se a mercadoria não circulou.
 - MEI, a partir de 01/01/2027: Resoluções CGSN 190, 195 e 196/2026 (nota por venda, documento mensal consolidado ou a DASN-Simei para pessoa física). Lido em fontes secundárias; falta conferir o texto oficial.
 - CDC, art. 49, e Decreto 7.962/2013, art. 5º: desistência em 7 dias pela mesma ferramenta da compra, com confirmação imediata do recebimento.
 
-**Etapas:** (1) devolução com estoque e dinheiro; (2) endereço em campos e CPF opcional no checkout; (3) relatório mensal do MEI; (4) NFC-e; (5) nota de devolução ligada à original.
+**Etapas:** (1) NFC-e; (2) nota de devolução ligada à original. Dependem de contador e certificado digital.

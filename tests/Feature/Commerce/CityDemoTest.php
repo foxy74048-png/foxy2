@@ -151,7 +151,7 @@ class CityDemoTest extends TestCase
         $store = Store::withoutGlobalScopes()->where('slug', 'atelie-flor-de-lis')->sole();
         $variant = Variant::withoutGlobalScopes()->where('organization_id', $store->organization_id)->firstOrFail();
         $this->post($this->url('/atelie-flor-de-lis/carrinho'), ['variant_id' => $variant->id])->assertSessionHasNoErrors();
-        $order = $this->post($this->url('/atelie-flor-de-lis/finalizar'), ['name' => 'Teste', 'phone' => '35911112222', 'email' => 'a@b.test', 'delivery' => 'local-centro', 'address' => 'Rua Exemplo, 1'])->assertSessionHasNoErrors()->headers->get('Location');
+        $order = $this->post($this->url('/atelie-flor-de-lis/finalizar'), ['name' => 'Teste', 'phone' => '35911112222', 'email' => 'a@b.test', 'delivery' => 'local-centro', 'street' => 'Rua Exemplo', 'number' => '1', 'district' => 'Centro', 'city' => 'Poços de Caldas', 'state' => 'MG'])->assertSessionHasNoErrors()->headers->get('Location');
         $this->get($order)->assertOk()->assertSee('Não pague');
         Notification::assertNothingSent();
 

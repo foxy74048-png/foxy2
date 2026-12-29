@@ -97,9 +97,9 @@ class StorefrontTest extends TestCase
         // Mais do que o disponível não entra.
         $this->post($this->url('/moda-da-ana/carrinho'), ['variant_id' => $this->v['CAM-P']->id, 'quantity' => 4])->assertSessionHasErrors('quantity');
         $this->post($this->url('/moda-da-ana/carrinho'), ['variant_id' => $this->v['CAM-P']->id, 'quantity' => 2])->assertRedirect($this->url('/moda-da-ana/carrinho'));
-        $this->get($this->url('/moda-da-ana/carrinho'))->assertSee('R$ 159,80');
+        $this->get($this->url('/moda-da-ana/carrinho'))->assertOk()->assertSee('R$ 159,80')->assertSee('Carrinho<span>2</span>', false);
 
-        $response = $this->post($this->url('/moda-da-ana/finalizar'), ['name' => 'Bruna Lima', 'phone' => '11977776666', 'email' => 'bruna@cliente.test', 'delivery' => 'local', 'address' => 'Rua B, 2', 'city' => 'Campinas']);
+        $response = $this->post($this->url('/moda-da-ana/finalizar'), ['name' => 'Bruna Lima', 'phone' => '11977776666', 'email' => 'bruna@cliente.test', 'delivery' => 'local', 'street' => 'Rua B', 'number' => '2', 'district' => 'Centro', 'city' => 'Campinas', 'state' => 'SP']);
         $order = $this->inStore(fn () => Order::with('customer')->sole());
         $response->assertRedirect();
         $this->assertStringContainsString('/moda-da-ana/pedido/'.$order->id.'?', $response->headers->get('Location'));
@@ -123,7 +123,7 @@ class StorefrontTest extends TestCase
         Notification::assertSentTo(new AnonymousNotifiable, StorefrontOrderNotification::class, fn ($n, $c, $to) => $to->routes['mail'] === 'bruna@cliente.test' && ! $n->forOwner);
 
         // O carrinho esvazia e o pedido aparece para o lojista.
-        $this->get($this->url('/moda-da-ana/carrinho'))->assertSee('carrinho está vazio');
+        $this->get($this->url('/moda-da-ana/carrinho'))->assertOk()->assertSee('carrinho está vazio');
         $this->actingAs($this->owner)->get($this->url('/app/pedidos'))->assertSee('Loja própria')->assertSee('Bruna Lima');
     }
 

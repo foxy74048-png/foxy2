@@ -41,7 +41,7 @@
                     <ul style="margin:0;padding-left:20px;line-height:1.8;">
                         <li>{{ $plan['limits']['users'] === null ? 'Equipe sem limite' : 'Até '.$plan['limits']['users'].' pessoas na equipe' }}</li>
                         <li>{{ $plan['limits']['products'] === null ? 'Produtos sem limite' : 'Até '.number_format($plan['limits']['products'], 0, ',', '.').' produtos' }}</li>
-                        <li>{{ $plan['limits']['channels'] === null ? 'Todos os marketplaces' : ($plan['limits']['channels'] === 1 ? '1 marketplace conectado' : 'Até '.$plan['limits']['channels'].' marketplaces conectados') }}</li>
+                        <li>{{ $plan['limits']['channels'] === null ? 'Todos os marketplaces' : ($plan['limits']['channels'] === 0 ? 'Commerce da Cidade, loja própria e balcão, sem marketplaces' : ($plan['limits']['channels'] === 1 ? '1 marketplace conectado' : 'Até '.$plan['limits']['channels'].' marketplaces conectados')) }}</li>
                     </ul>
                     <button type="submit">Assinar o {{ $plan['name'] }}</button>
                 </form>

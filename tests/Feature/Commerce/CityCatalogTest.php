@@ -104,7 +104,7 @@ class CityCatalogTest extends TestCase
         $variant = $this->inStore($store, fn () => Variant::sole());
         $buy = function () use ($variant) {
             $this->post($this->url('/loja-boa/carrinho'), ['variant_id' => $variant->id, 'quantity' => 1])->assertSessionHasNoErrors();
-            $this->post($this->url('/loja-boa/finalizar'), ['name' => 'Bia', 'phone' => '15977776666', 'delivery' => 'local', 'address' => 'Rua B, 2'])->assertSessionHasNoErrors();
+            $this->post($this->url('/loja-boa/finalizar'), ['name' => 'Bia', 'phone' => '15977776666', 'delivery' => 'local', 'street' => 'Rua B', 'number' => '2', 'district' => 'Centro', 'city' => 'Sorocaba', 'state' => 'SP'])->assertSessionHasNoErrors();
         };
 
         $buy();
@@ -171,7 +171,7 @@ class CityCatalogTest extends TestCase
 
         $this->get($this->url('/cidade/sorocaba-sp'))->assertSee('Sacola (3)');
         $this->get($this->url('/cidade/sorocaba-sp/sacola'))->assertOk()->assertSee('Vestido')->assertSee('Vaso')->assertSee('Entrega: Zona Sul');
-        $buyer = ['name' => 'Bia Lima', 'phone' => '15977776666', 'address' => 'Rua B, 2'];
+        $buyer = ['name' => 'Bia Lima', 'phone' => '15977776666', 'street' => 'Rua B', 'number' => '2', 'district' => 'Centro', 'city' => 'Sorocaba', 'state' => 'SP'];
         $this->post($this->url('/cidade/sorocaba-sp/sacola'), $buyer + ['delivery' => [$a->id => 'local', $b->id => 'local']])->assertSessionHasErrors('delivery.'.$b->id);
         $this->post($this->url('/cidade/sorocaba-sp/sacola'), $buyer + ['delivery' => [$a->id => 'local', $b->id => 'local-zona-sul']])
             ->assertSessionHasNoErrors()->assertRedirect($this->url('/cidade/sorocaba-sp/pedidos'));
@@ -179,7 +179,9 @@ class CityCatalogTest extends TestCase
         $orderA = $this->inStore($a, fn () => Order::with('customer')->sole());
         $orderB = $this->inStore($b, fn () => Order::with('customer')->sole());
         $this->assertSame([5000 + 800, 10000 + 1200], [$orderA->total_cents, $orderB->total_cents]);
-        $this->assertSame(['cidade', 'local', 'Zona Sul', 'Bia Lima'], [$orderB->source, $orderB->shipping_method, $orderB->shipping_address['district'], $orderB->customer->name]);
+        // O bairro é o que a pessoa escreveu; a região escolhida (que tem a taxa) fica na observação do pedido.
+        $this->assertSame(['cidade', 'local', 'Centro', 'Bia Lima'], [$orderB->source, $orderB->shipping_method, $orderB->shipping_address['district'], $orderB->customer->name]);
+        $this->assertStringContainsString('Zona Sul', $orderB->notes);
         $this->assertNotSame($orderA->organization_id, $orderB->organization_id);
 
         $this->get($this->url('/cidade/sorocaba-sp/pedidos'))->assertOk()->assertSee('Loja A')->assertSee('Loja B')->assertSee('R$ 112,00');
@@ -208,10 +210,10 @@ class CityCatalogTest extends TestCase
         $this->addToCart($a);
         $this->addToCart($b);
 
-        $this->post($this->url('/cidade/sorocaba-sp/sacola'), ['name' => 'Bia', 'phone' => '15977776666', 'address' => 'Rua B, 2', 'delivery' => [$a->id => 'local', $b->id => 'local']])->assertSessionHasErrors('bag');
+        $this->post($this->url('/cidade/sorocaba-sp/sacola'), ['name' => 'Bia', 'phone' => '15977776666', 'street' => 'Rua B', 'number' => '2', 'district' => 'Centro', 'city' => 'Sorocaba', 'state' => 'SP', 'delivery' => [$a->id => 'local', $b->id => 'local']])->assertSessionHasErrors('bag');
         $this->assertSame(0, Order::withoutGlobalScopes()->count());
         // A mesma regra vale na loja própria.
-        $this->post($this->url('/loja-b/finalizar'), ['name' => 'Bia', 'phone' => '15977776666', 'address' => 'Rua B, 2', 'delivery' => 'local'])->assertSessionHasErrors('cart');
+        $this->post($this->url('/loja-b/finalizar'), ['name' => 'Bia', 'phone' => '15977776666', 'street' => 'Rua B', 'number' => '2', 'district' => 'Centro', 'city' => 'Sorocaba', 'state' => 'SP', 'delivery' => 'local'])->assertSessionHasErrors('cart');
     }
 
     public function test_configura_taxa_por_bairro_horario_e_quem_vende(): void
@@ -244,7 +246,7 @@ class CityCatalogTest extends TestCase
         $other = $this->store('Loja B', 'Vaso');
         $otherOwner = User::latest('id')->first();
         $this->addToCart($store);
-        $this->post($this->url('/loja-a/finalizar'), ['name' => 'Bia Lima', 'phone' => '15977776666', 'delivery' => 'local', 'address' => 'Rua B, 2'])->assertSessionHasNoErrors();
+        $this->post($this->url('/loja-a/finalizar'), ['name' => 'Bia Lima', 'phone' => '15977776666', 'delivery' => 'local', 'street' => 'Rua B', 'number' => '2', 'district' => 'Centro', 'city' => 'Sorocaba', 'state' => 'SP'])->assertSessionHasNoErrors();
         $order = $this->inStore($store, fn () => Order::sole());
         $page = \App\Commerce\Storefront\PlaceOrder::url($store, $order);
         $review = \Illuminate\Support\Facades\URL::signedRoute('commerce.storefront.review', ['slug' => 'loja-a', 'order' => $order->id]);
@@ -319,7 +321,7 @@ class CityCatalogTest extends TestCase
         $this->get($this->url('/cidade/pocos-de-caldas-mg/entregadores'))->assertOk()->assertDontSee('Zé da Moto'); // não aceitou ficar público
 
         $this->addToCart($store);
-        $this->post($this->url('/loja-mineira/finalizar'), ['name' => 'Bia Lima', 'phone' => '15977776666', 'delivery' => 'local-centro', 'address' => 'Rua Secreta, 2'])->assertSessionHasNoErrors();
+        $this->post($this->url('/loja-mineira/finalizar'), ['name' => 'Bia Lima', 'phone' => '15977776666', 'delivery' => 'local-centro', 'street' => 'Rua Secreta', 'number' => '2', 'district' => 'Centro', 'city' => 'Poços de Caldas', 'state' => 'MG'])->assertSessionHasNoErrors();
         $order = $this->inStore($store, fn () => Order::sole());
         $this->post($this->url("/app/pedidos/{$order->id}/entregador"), ['courier_id' => $courier->id])->assertSessionHasErrors('courier_id'); // não pago
         $order->forceFill(['status' => 'paid'])->save();
@@ -348,13 +350,13 @@ class CityCatalogTest extends TestCase
     {
         $store = $this->store('Loja Boa', 'Vestido', [], 5);
         $this->addToCart($store);
-        $form = ['name' => 'Bia', 'phone' => '15977776666', 'delivery' => 'local', 'address' => 'Rua A, 1'];
+        $form = ['name' => 'Bia', 'phone' => '15977776666', 'delivery' => 'local', 'street' => 'Rua A', 'number' => '2', 'district' => 'Centro', 'city' => 'Sorocaba', 'state' => 'SP'];
         $first = $this->post($this->url('/loja-boa/finalizar'), $form)->headers->get('Location');
         $this->assertSame($first, $this->post($this->url('/loja-boa/finalizar'), $form)->headers->get('Location'));
         $this->assertSame(1, $this->inStore($store, fn () => Order::count()));
 
         $this->addToCart($store);
-        $bag = ['name' => 'Bia', 'phone' => '15977776666', 'address' => 'Rua A, 1', 'delivery' => [$store->id => 'local']];
+        $bag = ['name' => 'Bia', 'phone' => '15977776666', 'street' => 'Rua A', 'number' => '2', 'district' => 'Centro', 'city' => 'Sorocaba', 'state' => 'SP', 'delivery' => [$store->id => 'local']];
         $this->post($this->url('/cidade/sorocaba-sp/sacola'), $bag)->assertRedirect($this->url('/cidade/sorocaba-sp/pedidos'));
         $this->post($this->url('/cidade/sorocaba-sp/sacola'), $bag)->assertRedirect($this->url('/cidade/sorocaba-sp/pedidos'));
         $this->assertSame(2, $this->inStore($store, fn () => Order::count()));

@@ -6,6 +6,7 @@ $menu = collect([
     ['commerce.dashboard', ['commerce.dashboard'], 'home', 'Painel', [], true],
     ['commerce.reports', ['commerce.reports*'], 'sparkles', 'Relatórios', ['commerce.reports.view'], false],
     ['commerce.orders', ['commerce.orders*'], 'send', 'Pedidos', ['commerce.orders.manage'], true],
+    ['commerce.returns', ['commerce.returns*'], 'copy', 'Devoluções', ['commerce.orders.manage'], false],
     ['commerce.fulfillment', ['commerce.fulfillment*'], 'send', 'Expedição', ['commerce.orders.manage'], false],
     ['commerce.couriers', ['commerce.couriers*'], 'send', 'Entregadores e fretes', ['commerce.orders.manage'], true],
     ['commerce.city-requests', ['commerce.city-requests*'], 'sparkles', 'Estão procurando', ['commerce.orders.manage'], true],

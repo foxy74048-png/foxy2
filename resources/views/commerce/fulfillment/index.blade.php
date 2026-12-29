@@ -75,7 +75,7 @@
                                     @else — @endif
                                 </td>
                                 <td><span @class(['badge', 'success' => $o->fulfillmentStage() === 'despachar'])>{{ \App\Commerce\Fulfillment\FulfillmentService::STAGES[$o->fulfillmentStage()] }}</span></td>
-                                <td style="text-align:right;">{{ $o->items->sum('quantity') }}</td>
+                                <td style="text-align:right;">{{ $o->items->sum(fn ($i) => $i->remaining()) }}</td>
                                 <td><input name="tracking[{{ $o->id }}]" value="{{ $o->tracking_code }}" maxlength="60" style="min-width:120px;" aria-label="Rastreio do pedido {{ $o->number }}" placeholder="opcional"></td>
                                 <td>@if ($o->fulfillmentStage() !== 'despachar')<a class="button secondary" href="{{ route('commerce.fulfillment.check', $o) }}">Conferir</a>@endif</td>
                             </tr>
