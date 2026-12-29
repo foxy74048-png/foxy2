@@ -52,7 +52,7 @@ class TransactionFilters
             ->when($v['categoria'] ?? null, fn ($q, $id) => $q->whereIn('category_id', Category::where('id', $id)->orWhere('parent_id', $id)->pluck('id')))
             ->when($v['tipo'] ?? null, fn ($q, $kind) => $q->where('kind', $kind))
             ->when($v['situacao'] ?? null, fn ($q, $status) => $q->where('status', $status))
-            ->when($v['busca'] ?? null, fn ($q, $text) => $q->where('description', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $text).'%'));
+            ->when($v['busca'] ?? null, fn ($q, $text) => $q->whereLike('description', '%'.str_replace(['%', '_'], ['\%', '\_'], $text).'%'));
     }
 
     /** Mês anterior e seguinte (para as setas), só quando o filtro é por mês. */

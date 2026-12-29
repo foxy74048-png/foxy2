@@ -88,7 +88,7 @@ class AdminController
         $query = ProductAccount::with('integration')
             ->when($filters['produto'] ?? null, fn ($q, $id) => $q->where('integration_id', $id))
             ->when($filters['situacao'] ?? null, fn ($q, $s) => $q->where('status', $s), fn ($q) => $q->where('status', '!=', 'removed'))
-            ->when($filters['busca'] ?? null, fn ($q, $term) => $q->where('name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%'))
+            ->when($filters['busca'] ?? null, fn ($q, $term) => $q->whereLike('name', '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%'))
             ->orderByDesc('mrr')->orderBy('name');
 
         // Planilha/PDF: a lista inteira com os mesmos filtros (não só a página da tela).

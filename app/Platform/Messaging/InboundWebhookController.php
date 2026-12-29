@@ -2,7 +2,6 @@
 
 namespace App\Platform\Messaging;
 
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,11 +26,10 @@ class InboundWebhookController
             return response()->json(['ok' => true, 'ignored' => true]);
         }
 
-        try {
-            DB::table('platform_inbound_messages')->insert([
-                'id' => (string) Str::ulid(), 'instance' => $message->instance, 'message_id' => $message->messageId, 'received_at' => now(),
-            ]);
-        } catch (UniqueConstraintViolationException) {
+        $new = DB::table('platform_inbound_messages')->insertOrIgnore([
+            'id' => (string) Str::ulid(), 'instance' => $message->instance, 'message_id' => $message->messageId, 'received_at' => now(),
+        ]);
+        if (! $new) {
             return response()->json(['ok' => true, 'duplicate' => true]);
         }
 
