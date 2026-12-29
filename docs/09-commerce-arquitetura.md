@@ -296,7 +296,7 @@ Pedido da dona após novos lojistas interessados: fazer tudo o que não depende 
 - **Sacola única:** quem vem da cidade adiciona direto na sacola da cidade, com quantidades editáveis; junta lojas de cidades vizinhas. Quantidade mudada ao finalizar volta para conferir o total. Nome, WhatsApp, e-mail e endereço ficam na sessão para a próxima compra.
 - **Pedido às lojas** aceita uma lista de até 1000 letras.
 - **Lojista:** `/app/produtos/celular` (foto, nome, preço, quantidade, tamanhos). `commerce._shrink` diminui a foto no navegador e tira o GPS dela. `commerce_stores.simple_menu`: ligado em loja nova; as que já existiam seguem com o menu completo.
-- **Segurança:** `SecurityHeaders` em todo o endereço do Commerce (sem iframe de outro site, `nosniff`, localização só na própria página).
+- **Segurança:** `SecurityHeaders` em todas as respostas (sem iframe de outro site, `nosniff`, localização só na própria página).
 
 ## Devolução, endereço em campos e MEI (2026-12-23)
 
@@ -308,6 +308,15 @@ Pedido da dona após novos lojistas interessados: fazer tudo o que não depende 
 - **Comprador:** pela página assinada do pedido, cancela antes de pagar, desiste em até 7 dias do recebimento ou avisa defeito em até 90, e recebe o protocolo. A chave Pix fica criptografada.
 - **Compra (`Storefront\Buyer`):** rua, número, bairro, cidade e UF para entrega; CEP só obrigatório para postar; CPF/CNPJ opcional e conferido (inclui CNPJ com letras), fora da sessão. O bairro é o digitado; a região da taxa fica na observação.
 - **MEI (`Insights\MeiReport`, Relatórios › MEI):** receita por mês nas linhas do formulário oficial, com o limite do ano em `config('commerce.mei_limits')` (LC 238/2026 para 2027 e 2028). A devolução sai no mês em que aconteceu: **confirmar com contador**, assim como a exigência do relatório mensal a partir de 2027.
+
+## Pacotes de produtos, LGPD e proteção (2026-12-29)
+
+- **Pacotes de produtos:** `config('commerce.product_pack')` (150 produtos, R$ 9,99 por mês, até 20 pacotes), somados em `Plans::limit`. No Stripe é um segundo item da assinatura, com quantidade; `subscriptions.product_packs` guarda o que o Stripe confirmou. `StripeSubscriptionSync` separa plano de pacote pelo preço, porque a ordem dos itens não é garantida.
+- **Trocar plano ou pacotes** é em Assinatura (`billing.change`), não no portal: o portal do Stripe não altera assinatura com mais de um item. O pedido leva a quantidade final (clique duplo não soma). Só diminui se o uso atual couber. No portal, deixar a troca de plano **desligada**.
+- **Cliente pediu para apagar (`Privacy\CustomerEraser`):** anonimiza o cadastro e o que identifica a pessoa em pedidos, devoluções, contas, mensagens e avaliações; a venda e a nota ficam. Recusa com pedido, conta, devolução ou maleta em aberto. Funciona até com a loja só para consulta. Lista ou busca nova de clientes usa `Customer::known()`.
+- **Prazos (`Privacy\Retention`, todo dia às 03:20):** procura vencida há 30 dias, entregador recusado há 90, chave Pix de devolução resolvida há 30.
+- **Avisos:** `/cidade/privacidade` (Foxy) e `/{loja}/privacidade` (loja). Mudou o uso de dados, um fornecedor ou um prazo → mudar o aviso e `13-lgpd-e-seguranca.md`.
+- **Proteção para todos os produtos:** `Platform\Http\SecurityHeaders` e `authenticateSessions()` em `bootstrap/app.php`: trocar ou redefinir a senha encerra as sessões dos outros aparelhos.
 
 ## PROPOSTA, ainda não aprovada: nota ao consumidor e nota de devolução (2026-12-23)
 

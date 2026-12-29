@@ -97,7 +97,7 @@ class ImportController
             $limit = Plans::limit(ExecutionContext::current()->organization, 'products');
             $new = collect($preview['groups'])->filter(fn ($g) => empty($g['error']) && empty($g['product_id']))->count();
             if ($limit !== null && Product::where('status', '!=', 'archived')->count() + $new > $limit) {
-                throw ValidationException::withMessages(['stock_mode' => "A planilha criaria {$new} produto(s) novo(s) e o seu plano permite até {$limit}. Mude de plano em Assinatura ou envie uma planilha menor."]);
+                throw ValidationException::withMessages(['stock_mode' => "A planilha criaria {$new} produto(s) novo(s) e o seu plano permite até {$limit}. Envie uma planilha menor ou ".Plans::moreProducts().'.']);
             }
             $s = $this->products->apply($preview['groups'], $mode, 'Importado da planilha '.$data['file']);
             Cache::forget($this->key($token));

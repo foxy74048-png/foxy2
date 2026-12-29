@@ -26,7 +26,7 @@ return [
         'cidade' => [
             'name' => 'Loja da Cidade', 'price_cents' => 3990,
             'stripe_price' => env('COMMERCE_STRIPE_PRICE_CIDADE'),
-            'limits' => ['users' => 2, 'products' => 150, 'channels' => 0],
+            'limits' => ['users' => 2, 'products' => 250, 'channels' => 0],
         ],
         'inicial' => [
             'name' => 'Inicial', 'price_cents' => 7900,
@@ -44,6 +44,12 @@ return [
             'limits' => ['users' => 15, 'products' => null, 'channels' => null],
         ],
     ],
+
+    /*
+    | Pacote de produtos extras: soma em qualquer plano com limite de produtos, sem trocar de plano. Preço por mês e por
+    | pacote; no Stripe é um preço mensal separado, com quantidade.
+    */
+    'product_pack' => ['products' => 150, 'price_cents' => 999, 'stripe_price' => env('COMMERCE_STRIPE_PRICE_PRODUCT_PACK'), 'max' => 20],
 
     'trial_limits' => ['users' => 5, 'products' => 2000, 'channels' => 3],
 

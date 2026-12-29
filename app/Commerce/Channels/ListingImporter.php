@@ -145,7 +145,7 @@ class ListingImporter
     {
         $limit = Plans::limit(ExecutionContext::current()->organization, 'products');
         if ($limit !== null && Product::where('status', '!=', 'archived')->count() >= $limit) {
-            throw ValidationException::withMessages(['product_id' => "O seu plano permite até {$limit} produtos ativos. Arquive produtos parados ou mude de plano em Assinatura."]);
+            throw ValidationException::withMessages(['product_id' => "O seu plano permite até {$limit} produtos ativos. Arquive produtos parados ou ".Plans::moreProducts().'.']);
         }
 
         $item = $import->toExternal();

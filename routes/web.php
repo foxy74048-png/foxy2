@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Route;
 
 // Foxy Commerce (docs/09): tudo em ecommerce.foxy.net.br. Registrado antes das rotas sem endereço, para que
 // "/" do Commerce não caia no "/" geral.
-Route::domain(config('foxy.hosts.commerce'))->middleware(\App\Commerce\Http\Middleware\SecurityHeaders::class)->name('commerce.')->group(base_path('routes/commerce.php'));
+Route::domain(config('foxy.hosts.commerce'))->name('commerce.')->group(base_path('routes/commerce.php'));
 
 // Foxy Finanças (docs/12): tudo em financas.foxy.net.br, pelo mesmo motivo.
 Route::domain(config('foxy.hosts.financas'))->name('finance.')->group(base_path('routes/finance.php'));

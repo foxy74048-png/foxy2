@@ -16,7 +16,7 @@
         <p>A base legal é a execução do pedido que você fez e o cumprimento de obrigações legais. <strong>Não vendemos nem emprestamos os seus dados</strong> para ninguém.</p>
 
         <h3>Com quem ficam</h3>
-        <p>Os dados ficam com a {{ $store->name }}, guardados no sistema Foxy Commerce, que a loja usa para organizar os pedidos (a Foxy só guarda e processa os dados em nome da loja). O pagamento é por Pix direto para a loja: nenhum dado de cartão ou banco passa por aqui.</p>
+        <p>Os dados ficam com a {{ $store->name }}, guardados no sistema Foxy Commerce, que a loja usa para organizar os pedidos (a Foxy só guarda e processa os dados em nome da loja, com fornecedores de hospedagem, e-mail e inteligência artificial; alguns podem processar dados fora do Brasil). O pagamento é por Pix direto para a loja: nenhum dado de cartão ou banco passa por aqui.</p>
 
         <h3>Por quanto tempo</h3>
         <p>Enquanto você for cliente e pelo tempo que a lei exige para registros de venda e nota fiscal.</p>

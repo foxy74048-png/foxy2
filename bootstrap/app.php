@@ -11,6 +11,7 @@ use App\Platform\ApiClients\AuthenticateApiClient;
 use App\Platform\ApiClients\RequireOrganization;
 use App\Platform\ApiClients\RequireScope;
 use App\Platform\Http\ApiError;
+use App\Platform\Http\SecurityHeaders;
 use App\Platform\Identity\RequireStaff;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
@@ -42,6 +43,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'finance.wallet' => ResolveWallet::class,
             'finance.can' => FinanceRequirePermission::class,
         ]);
+
+        $middleware->append(SecurityHeaders::class);
+        // Trocar ou redefinir a senha derruba a pessoa dos outros aparelhos.
+        $middleware->authenticateSessions();
 
         // Cada produto tem o seu login: no endereço do Commerce, o do Commerce; no do Finanças, o do Finanças;
         // no resto, o da equipe Foxy.

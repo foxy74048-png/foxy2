@@ -22,7 +22,7 @@ class Subscription extends Model
     public const READ_ONLY = 'read_only';
 
     protected $fillable = [
-        'organization_id', 'product', 'plan', 'status', 'trial_ends_at', 'current_period_end', 'cancel_at_period_end',
+        'organization_id', 'product', 'plan', 'product_packs', 'status', 'trial_ends_at', 'current_period_end', 'cancel_at_period_end',
         'founder_at', 'stripe_customer_id', 'stripe_subscription_id',
     ];
 
@@ -33,6 +33,7 @@ class Subscription extends Model
             'current_period_end' => 'datetime',
             'cancel_at_period_end' => 'boolean',
             'founder_at' => 'datetime',
+            'product_packs' => 'integer',
         ];
     }
 

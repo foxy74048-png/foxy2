@@ -78,7 +78,7 @@ class OrderController
     {
         $variants = Variant::with('product.category.parent')->where('status', 'active')->whereHas('product', fn ($q) => $q->where('status', 'active'))->orderBy('sku')->limit(3000)->get();
         $available = app(StockService::class)->availability($variants);
-        $customers = Customer::withSum(['receivables as open_cents' => fn ($q) => $q->where('status', 'aberto')], 'amount_cents')
+        $customers = Customer::known()->withSum(['receivables as open_cents' => fn ($q) => $q->where('status', 'aberto')], 'amount_cents')
             ->withMax('orders as last_order_at', 'placed_at')->orderBy('name')->limit(3000)->get();
 
         return view('commerce.orders.create', [

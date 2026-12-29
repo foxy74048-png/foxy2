@@ -132,6 +132,7 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
         Route::middleware('commerce.can:commerce.billing.manage')->group(function () {
             Route::get('/assinatura', [BillingController::class, 'show'])->name('billing');
             Route::post('/assinatura/assinar', [BillingController::class, 'checkout'])->middleware('throttle:10,1')->name('billing.checkout');
+            Route::post('/assinatura/plano', [BillingController::class, 'change'])->middleware('throttle:10,1')->name('billing.change');
             Route::post('/assinatura/gerenciar', [BillingController::class, 'portal'])->middleware('throttle:10,1')->name('billing.portal');
             Route::get('/assinatura/obrigado', [BillingController::class, 'thanks'])->name('billing.thanks');
         });
@@ -229,6 +230,7 @@ Route::middleware(['auth', 'verified:commerce.verification.notice'])->prefix('ap
             Route::post('/clientes', [CustomerController::class, 'store'])->name('customers.store');
             Route::get('/clientes/{customer}', [CustomerController::class, 'show'])->name('customers.show');
             Route::post('/clientes/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+            Route::post('/clientes/{customer}/apagar-dados', [CustomerController::class, 'erase'])->middleware(['commerce.can:commerce.orders.cancel', 'throttle:20,1'])->name('customers.erase');
         });
         Route::middleware(['commerce.can:commerce.orders.cancel', 'throttle:30,1,devolucao-loja'])->group(function () {
             Route::post('/pedidos/{order}/devolver', [OrderReturnController::class, 'store'])->name('orders.return');
@@ -325,6 +327,7 @@ Route::prefix('cidade')->middleware('throttle:120,1,cidade')->name('city.')->gro
     Route::post('/perto/esquecer', [CityPlaceController::class, 'forget'])->name('place.forget');
     Route::get('/para-lojistas', [CityController::class, 'merchants'])->name('merchants');
     Route::get('/como-funciona', [CityController::class, 'how'])->name('how');
+    Route::get('/privacidade', [CityController::class, 'privacy'])->name('privacy');
     // Entregadores: cadastro aberto; mudar e apagar só pelo link assinado.
     Route::get('/entregador', [CourierController::class, 'create'])->name('courier.create');
     Route::post('/entregador', [CourierController::class, 'store'])->middleware('throttle:5,1,entregador')->name('courier.store');

@@ -68,7 +68,7 @@ class ConsignmentController
         $last = $customer ? Consignment::where('customer_id', $customer->id)->latest('created_at')->first() : null;
 
         return view('commerce.consignments.create', [
-            'customers' => Customer::orderBy('name')->limit(2000)->get(['id', 'name', 'phone']),
+            'customers' => Customer::known()->orderBy('name')->limit(2000)->get(['id', 'name', 'phone']),
             'customer' => $customer,
             'last' => $last,
             'pickable' => $this->pickable(),

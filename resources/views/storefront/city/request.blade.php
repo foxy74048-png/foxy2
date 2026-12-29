@@ -10,7 +10,7 @@
         <label>Seu nome<input name="name" value="{{ old('name') }}" required maxlength="120" autocomplete="name"></label>
         <label>Seu WhatsApp com DDD<input name="whatsapp" value="{{ old('whatsapp') }}" required maxlength="20" inputmode="tel" autocomplete="tel"></label>
         <label style="display:flex;gap:8px;align-items:flex-start;"><input type="checkbox" name="terms" value="1" required style="width:auto;margin-top:5px;" @checked(old('terms'))> Aceito que as lojas aprovadas de {{ $cityLabel }} me chamem no WhatsApp sobre este pedido.</label>
-        <p class="muted" style="margin:0;">O pedido vale {{ \App\Commerce\City\CityRequest::DAYS }} dias. Você apaga quando quiser, e depois de {{ \App\Commerce\City\CityRequest::KEEP_DAYS }} dias do vencimento ele é apagado sozinho.</p>
+        <p class="muted" style="margin:0;">O pedido vale {{ \App\Commerce\City\CityRequest::DAYS }} dias. Você apaga quando quiser, e depois de {{ \App\Commerce\City\CityRequest::KEEP_DAYS }} dias do vencimento ele é apagado sozinho. <a href="{{ route('commerce.city.privacy') }}" target="_blank">Privacidade</a>.</p>
         <div><button class="btn" type="submit">Enviar para as lojas</button></div>
     </form>
 </x-storefront::city-layout>

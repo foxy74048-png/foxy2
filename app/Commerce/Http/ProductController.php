@@ -435,7 +435,7 @@ class ProductController
     {
         $limit = Plans::limit(ExecutionContext::current()->organization, 'products');
         if ($limit !== null && Product::where('status', '!=', 'archived')->count() >= $limit) {
-            throw ValidationException::withMessages(['name' => "O seu plano permite até {$limit} produtos ativos. Arquive produtos parados ou mude de plano em Assinatura."]);
+            throw ValidationException::withMessages(['name' => "O seu plano permite até {$limit} produtos ativos. Arquive produtos parados ou ".Plans::moreProducts().'.']);
         }
     }
 }

@@ -24,11 +24,8 @@ class AnthropicProvider implements ModelProvider
         ?ClientInterface $transporter = null,
         private ?string $workspaceId = null,
     ) {
-        $options = ['timeout' => $timeoutSeconds, 'maxRetries' => 2];
-
-        if ($transporter) {
-            $options['transporter'] = $transporter;
-        }
+        // O SDK só aceita tempo limite no cliente HTTP que ele mesmo encontra (Guzzle).
+        $options = ['maxRetries' => 2] + ($transporter ? ['transporter' => $transporter] : ['timeout' => $timeoutSeconds]);
 
         $this->client = new Client(apiKey: $apiKey, requestOptions: $options);
     }

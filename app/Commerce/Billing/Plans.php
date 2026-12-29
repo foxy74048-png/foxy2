@@ -30,7 +30,39 @@ class Plans
         $plan = $subscription?->isPaying() ? config("commerce.plans.{$subscription->plan}") : null;
         $limits = $plan['limits'] ?? config('commerce.trial_limits');
 
-        return $limits[$key] ?? null;
+        $limit = $limits[$key] ?? null;
+
+        return $limit !== null && $key === 'products' && $plan ? $limit + $subscription->product_packs * config('commerce.product_pack.products') : $limit;
+    }
+
+    /** Limite de um plano com pacotes, antes de contratar (null = sem limite). */
+    public static function productsWith(string $plan, int $packs): ?int
+    {
+        $limit = config("commerce.plans.{$plan}.limits.products");
+
+        return $limit === null ? null : $limit + $packs * config('commerce.product_pack.products');
+    }
+
+    public static function monthlyCents(string $plan, int $packs): int
+    {
+        return (int) config("commerce.plans.{$plan}.price_cents", 0) + $packs * (int) config('commerce.product_pack.price_cents');
+    }
+
+    /** Ex.: "+150 produtos por R$ 9,99/mês". */
+    public static function packLabel(): string
+    {
+        return '+'.config('commerce.product_pack.products').' produtos por '.self::money((int) config('commerce.product_pack.price_cents')).'/mês';
+    }
+
+    /** Fim das mensagens de limite de produtos. */
+    public static function moreProducts(): string
+    {
+        return 'aumente o limite em Assinatura ('.self::packLabel().')';
+    }
+
+    public static function money(int $cents): string
+    {
+        return 'R$ '.number_format($cents / 100, 2, ',', '.');
     }
 
     public static function name(?string $plan): ?string
@@ -40,6 +72,6 @@ class Plans
 
     public static function priceLabel(string $plan): string
     {
-        return 'R$ '.number_format(config("commerce.plans.{$plan}.price_cents") / 100, 2, ',', '.').'/mês';
+        return self::money((int) config("commerce.plans.{$plan}.price_cents")).'/mês';
     }
 }

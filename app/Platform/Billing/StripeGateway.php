@@ -2,6 +2,7 @@
 
 namespace App\Platform\Billing;
 
+use Stripe\Exception\ApiErrorException;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\StripeClient;
 use Stripe\Webhook;
@@ -32,7 +33,20 @@ class StripeGateway implements BillingGateway
 
     public function subscription(string $id): array
     {
-        return $this->client()->subscriptions->retrieve($id)->toArray();
+        try {
+            return $this->client()->subscriptions->retrieve($id)->toArray();
+        } catch (ApiErrorException $e) {
+            throw new BillingFailed($e->getMessage(), previous: $e);
+        }
+    }
+
+    public function updateItems(string $id, array $items): array
+    {
+        try {
+            return $this->client()->subscriptions->update($id, ['items' => $items, 'proration_behavior' => 'create_prorations'])->toArray();
+        } catch (ApiErrorException $e) {
+            throw new BillingFailed($e->getMessage(), previous: $e);
+        }
     }
 
     private function client(): StripeClient

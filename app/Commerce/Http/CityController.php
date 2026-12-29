@@ -39,7 +39,18 @@ class CityController
     /** Página para o lojista: por que entrar e como funciona. */
     public function merchants(): View
     {
-        return view('storefront.city.merchants', ['contact' => preg_replace('/\D/', '', (string) config('commerce.contact_whatsapp'))]);
+        return view('storefront.city.merchants', ['contact' => self::contact()]);
+    }
+
+    /** Aviso de privacidade (LGPD) da Foxy. O de cada loja fica na página dela. */
+    public function privacy(): View
+    {
+        return view('storefront.city.privacy', ['contact' => self::contact()]);
+    }
+
+    private static function contact(): string
+    {
+        return preg_replace('/\D/', '', (string) config('commerce.contact_whatsapp'));
     }
 
     public function show(Request $request, string $city): View

@@ -28,7 +28,7 @@ class QuickProductController
     {
         $limit = Plans::limit(ExecutionContext::current()->organization, 'products');
         if ($limit !== null && Product::where('status', '!=', 'archived')->count() >= $limit) {
-            throw ValidationException::withMessages(['name' => "O seu plano permite até {$limit} produtos. Desative algum ou mude de plano em Assinatura."]);
+            throw ValidationException::withMessages(['name' => "O seu plano permite até {$limit} produtos. Arquive algum ou ".Plans::moreProducts().'.']);
         }
         $data = $request->validate([
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],

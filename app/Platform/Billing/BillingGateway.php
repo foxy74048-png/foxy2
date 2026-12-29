@@ -22,4 +22,12 @@ interface BillingGateway
 
     /** Assinatura como o provedor a vê agora. */
     public function subscription(string $id): array;
+
+    /**
+     * Troca os itens da assinatura (plano, quantidade de pacotes). O provedor cobra ou abate a diferença proporcional
+     * na próxima fatura. Devolve a assinatura já atualizada.
+     *
+     * @throws BillingFailed
+     */
+    public function updateItems(string $id, array $items): array;
 }

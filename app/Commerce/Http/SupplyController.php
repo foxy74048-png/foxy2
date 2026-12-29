@@ -182,7 +182,7 @@ class SupplyController
         $limit = Plans::limit(ExecutionContext::current()->organization, 'products');
         $new = collect($groups)->filter(fn ($g) => ! $g['skip'] && ! $g['product_id'])->count();
         if ($limit !== null && Product::where('status', '!=', 'archived')->count() + $new > $limit) {
-            throw ValidationException::withMessages(['groups' => "Esta remessa criaria {$new} produto(s) novo(s) e o seu plano permite até {$limit}. Marque \"Não lançar\" em alguns ou mude de plano em Assinatura."]);
+            throw ValidationException::withMessages(['groups' => "Esta remessa criaria {$new} produto(s) novo(s) e o seu plano permite até {$limit}. Marque \"Não lançar\" em alguns ou ".Plans::moreProducts().'.']);
         }
         $batch->update(['supplier' => $data['supplier'], 'document_number' => $data['document_number'] ?? null, 'closing_on' => $data['closing_on'] ?? null]);
         $this->supply->confirm($batch, $groups);

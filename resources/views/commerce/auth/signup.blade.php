@@ -41,6 +41,7 @@
                 <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password">
             </div>
             <button type="submit">Criar loja</button>
+            <p class="helper" style="margin:0;">Veja como cuidamos dos seus dados na página de <a href="{{ route('commerce.city.privacy') }}" target="_blank">Privacidade</a>.</p>
         </form>
         <p class="helper" style="margin:0;"><a href="{{ route('commerce.login') }}">Já tenho conta</a></p>
     @endif

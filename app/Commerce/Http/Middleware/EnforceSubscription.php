@@ -15,8 +15,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnforceSubscription
 {
-    /** Ações que funcionam mesmo em só leitura (para conseguir pagar e sair). */
-    private const ALWAYS_ALLOWED = ['commerce.billing', 'commerce.billing.*', 'commerce.logout', 'commerce.stores.*', 'commerce.fox.*', 'commerce.support.store'];
+    /** Ações que funcionam mesmo em só leitura (para conseguir pagar e sair, e atender pedido de LGPD). */
+    private const ALWAYS_ALLOWED = ['commerce.billing', 'commerce.billing.*', 'commerce.logout', 'commerce.stores.*', 'commerce.fox.*', 'commerce.support.store', 'commerce.customers.erase'];
 
     public function handle(Request $request, Closure $next): Response
     {

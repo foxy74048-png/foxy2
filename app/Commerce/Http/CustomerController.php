@@ -7,6 +7,7 @@ use App\Commerce\Finance\WhatsAppMessage;
 use App\Commerce\Insights\Export;
 use App\Commerce\Orders\Customer;
 use App\Commerce\Orders\Order;
+use App\Commerce\Privacy\CustomerEraser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -20,7 +21,7 @@ class CustomerController
     {
         $filters = $request->validate(['busca' => ['nullable', 'string', 'max:100'], 'ordem' => ['nullable', 'in:nome,gasto,recente']]);
 
-        $customers = Customer::query()
+        $customers = Customer::known()
             ->withCount(['orders as orders_count' => fn ($q) => $q->whereIn('status', Order::SOLD)])
             ->withSum(['orders as spent_cents' => fn ($q) => $q->whereIn('status', Order::SOLD)], DB::raw('total_cents - returned_cents'))
             ->withMax('orders as last_order_at', 'placed_at')
@@ -61,6 +62,11 @@ class CustomerController
             'orders' => $orders,
             'receivables' => Receivable::where('customer_id', $customer->id)->whereIn('status', ['aberto', 'recebido'])->orderByRaw("case when status = 'aberto' then 0 else 1 end")->orderBy('due_date')->limit(50)->get(),
             'messages' => WhatsAppMessage::where('customer_id', $customer->id)->latest()->limit(20)->get(),
+            'pending' => app(CustomerEraser::class)->pending($customer),
+            // A loja virtual cria um cadastro por compra: quem pede para apagar pode ter mais de um.
+            'same' => $customer->phone || $customer->email ? Customer::known()->whereKeyNot($customer->id)
+                ->where(fn ($q) => $q->when($customer->phone, fn ($q, $p) => $q->orWhere('phone', $p))->when($customer->email, fn ($q, $e) => $q->orWhere('email', $e)))
+                ->limit(20)->get() : collect(),
             'spent' => (int) $sold->sum(fn (Order $o) => $o->netCents()),
             'ticket' => $sold->count() ? intdiv((int) $sold->sum(fn (Order $o) => $o->netCents()), $sold->count()) : 0,
         ]);
@@ -76,9 +82,19 @@ class CustomerController
 
     public function update(Request $request, Customer $customer): RedirectResponse
     {
+        abort_if($customer->erased_at !== null, 404);
         $customer->update($this->validated($request));
 
         return back()->with('status', 'Cliente salvo.');
+    }
+
+    /** LGPD: a pessoa pediu para apagar os dados. Não tem volta. */
+    public function erase(Request $request, Customer $customer, CustomerEraser $eraser): RedirectResponse
+    {
+        $request->validate(['confirm' => ['accepted']], ['confirm.accepted' => 'Marque a confirmação para apagar os dados.']);
+        $eraser->erase($customer);
+
+        return redirect()->route('commerce.customers')->with('status', 'Dados do cliente apagados. As vendas continuam nos relatórios, sem identificar a pessoa.');
     }
 
     private function validated(Request $request): array

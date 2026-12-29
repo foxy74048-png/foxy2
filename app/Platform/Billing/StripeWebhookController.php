@@ -68,7 +68,7 @@ class StripeWebhookController
             'stripe_customer_id' => $session['customer'] ?? $subscription->stripe_customer_id,
             'stripe_subscription_id' => $session['subscription'],
         ]);
-        $this->apply($subscription, $gateway->subscription($session['subscription']));
+        StripeSubscriptionSync::apply($subscription, $gateway->subscription($session['subscription']));
     }
 
     private function subscriptionUpdated(array $stripe): void
@@ -82,34 +82,6 @@ class StripeWebhookController
         }
 
         $subscription->fill(['stripe_subscription_id' => $stripe['id'], 'stripe_customer_id' => $stripe['customer'] ?? $subscription->stripe_customer_id]);
-        $this->apply($subscription, $stripe);
-    }
-
-    private function apply(Subscription $subscription, array $stripe): void
-    {
-        $item = $stripe['items']['data'][0] ?? [];
-        $priceId = $item['price']['id'] ?? null;
-        // Versões novas da API do Stripe trazem o fim do período no item; as antigas, na assinatura.
-        $periodEnd = $item['current_period_end'] ?? $stripe['current_period_end'] ?? null;
-
-        $subscription->fill([
-            'status' => $stripe['status'],
-            'plan' => $this->planFor($subscription->product, $priceId) ?? $subscription->plan,
-            'current_period_end' => $periodEnd ? now()->setTimestamp($periodEnd) : null,
-            'cancel_at_period_end' => (bool) ($stripe['cancel_at_period_end'] ?? false),
-        ])->save();
-
-        SubscriptionChanged::dispatch($subscription);
-    }
-
-    private function planFor(string $product, ?string $priceId): ?string
-    {
-        foreach (config("{$product}.plans", []) as $key => $plan) {
-            if ($priceId && ($plan['stripe_price'] ?? null) === $priceId) {
-                return $key;
-            }
-        }
-
-        return null;
+        StripeSubscriptionSync::apply($subscription, $stripe);
     }
 }

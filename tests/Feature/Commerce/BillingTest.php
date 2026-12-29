@@ -38,6 +38,8 @@ class BillingTest extends TestCase
         config([
             'commerce.plans.inicial.stripe_price' => 'price_inicial',
             'commerce.plans.profissional.stripe_price' => 'price_pro',
+            'commerce.plans.cidade.stripe_price' => 'price_cidade',
+            'commerce.product_pack.stripe_price' => 'price_pack',
         ]);
 
         $this->owner = User::factory()->create(['name' => 'Ana', 'email' => 'ana@loja.test']);
@@ -55,7 +57,7 @@ class BillingTest extends TestCase
         $this->subscription()->forceFill(['status' => 'active', 'plan' => 'cidade', 'stripe_subscription_id' => 'sub_teste'])->save();
         config(['commerce.channels.mercadolivre.connector' => \App\Commerce\Channels\FakeConnector::class]);
         $this->get($this->url('/app/canais'))->assertOk()->assertSee('Seu plano não inclui marketplaces');
-        $this->assertSame([2, 150, 0], array_map(fn ($k) => \App\Commerce\Billing\Plans::limit($this->store->organization, $k), ['users', 'products', 'channels']));
+        $this->assertSame([2, 250, 0], array_map(fn ($k) => \App\Commerce\Billing\Plans::limit($this->store->organization, $k), ['users', 'products', 'channels']));
     }
 
     private function subscription(): Subscription
@@ -90,6 +92,100 @@ class BillingTest extends TestCase
     private function expireTrial(): void
     {
         $this->subscription()->update(['trial_ends_at' => now()->subMinute()]);
+    }
+
+    /** Assinatura "Loja da Cidade" ativa, com o item dos pacotes vindo antes do plano (o Stripe não garante a ordem). */
+    private function payCity(int $packs = 0): void
+    {
+        $items = array_merge(
+            $packs ? [['id' => 'si_pack', 'price' => ['id' => 'price_pack'], 'quantity' => $packs]] : [],
+            [['id' => 'si_plan', 'price' => ['id' => 'price_cidade'], 'quantity' => 1, 'current_period_end' => now()->addMonth()->getTimestamp()]],
+        );
+        $this->stripe->subscriptions['sub_1'] = $this->stripeSubscription('active', extra: ['items' => ['data' => $items]]);
+        $this->webhook('evt_city', 'customer.subscription.updated', $this->stripe->subscriptions['sub_1'])->assertOk();
+    }
+
+    private function products(int $count): void
+    {
+        app(\App\Platform\Context\ContextStore::class)->run(\App\Platform\Context\ExecutionContext::forUser($this->store->organization, $this->owner->id),
+            fn () => collect(range(1, $count))->each(fn ($n) => app(\App\Commerce\Catalog\CatalogService::class)->create(['name' => "Produto {$n}", 'price_cents' => 1000, 'sku' => "P{$n}"], [], [])));
+    }
+
+    private function productLimit(): ?int
+    {
+        return \App\Commerce\Billing\Plans::limit($this->store->organization, 'products');
+    }
+
+    public function test_assinar_ja_com_pacotes_de_produtos(): void
+    {
+        $this->actingAs($this->owner)->get($this->url('/app/assinatura'))->assertOk()->assertSee('Até 250 produtos')->assertSee('Pacotes extras de 150 produtos')->assertSee('R$ 9,99 por mês cada um');
+        $this->post($this->url('/app/assinatura/assinar'), ['plan' => 'cidade', 'packs' => 2])->assertRedirect('https://checkout.stripe.test/c/1');
+        $this->assertSame([['price' => 'price_cidade', 'quantity' => 1], ['price' => 'price_pack', 'quantity' => 2]], $this->stripe->checkouts[0]['line_items']);
+
+        $this->post($this->url('/app/assinatura/assinar'), ['plan' => 'cidade', 'packs' => 99])->assertSessionHasErrors('packs');
+        $this->post($this->url('/app/assinatura/assinar'), ['plan' => 'cidade', 'packs' => -1])->assertSessionHasErrors('packs');
+        config(['commerce.product_pack.stripe_price' => null]);
+        $this->post($this->url('/app/assinatura/assinar'), ['plan' => 'cidade', 'packs' => 1])->assertSessionHasErrors('billing');
+        $this->assertCount(1, $this->stripe->checkouts);
+    }
+
+    public function test_pacotes_somam_no_limite_e_no_mrr_em_qualquer_ordem_dos_itens(): void
+    {
+        $this->payCity(2);
+        $this->assertSame(['cidade', 2, 550], [$this->subscription()->plan, $this->subscription()->product_packs, $this->productLimit()]);
+        $this->assertTrue($this->subscription()->current_period_end->isSameDay(now()->addMonth()));
+        $this->assertSame('59.88', ProductAccount::first()->mrr);
+        $this->actingAs($this->owner)->get($this->url('/app/assinatura'))->assertOk()->assertSee('R$ 59,88/mês')->assertSee('2 pacotes');
+    }
+
+    public function test_aumenta_e_diminui_pacotes_sem_trocar_de_plano(): void
+    {
+        $this->payCity();
+        config(['commerce.plans.cidade.limits.products' => 2, 'commerce.product_pack.products' => 2]);
+        $this->products(2);
+        $this->actingAs($this->owner)->post($this->url('/app/produtos/celular'), ['name' => 'Mais um', 'price' => '10', 'quantity' => 1])->assertSessionHasErrors('name');
+        $this->assertStringContainsString('+2 produtos por R$ 9,99/mês', session('errors')->first('name'));
+
+        $change = fn (string $plan, int $packs) => $this->post($this->url('/app/assinatura/plano'), ['plan' => $plan, 'packs' => $packs]);
+        $change('cidade', 1)->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->assertSame([['id' => 'si_plan', 'price' => 'price_cidade', 'quantity' => 1], ['price' => 'price_pack', 'quantity' => 1]], $this->stripe->updates[0]['items']);
+        $this->assertSame([1, 4], [$this->subscription()->product_packs, $this->productLimit()]);
+        $this->post($this->url('/app/produtos/celular'), ['name' => 'Mais um', 'price' => '10', 'quantity' => 1])->assertSessionHasNoErrors();
+
+        // Segundo clique manda a mesma quantidade: nada muda nem é cobrado de novo.
+        $change('cidade', 1)->assertSessionHasNoErrors();
+        $this->assertCount(1, $this->stripe->updates);
+
+        // Com 3 produtos ativos não cabe voltar a 2; plano maior leva o pacote embora.
+        $change('cidade', 0)->assertSessionHasErrors('billing');
+        $change('profissional', 0)->assertSessionHasNoErrors();
+        $this->assertSame(['profissional', 0, 2000], [$this->subscription()->plan, $this->subscription()->product_packs, $this->productLimit()]);
+        $this->assertTrue(collect($this->stripe->updates[1]['items'])->contains(fn ($i) => ! empty($i['deleted'])));
+    }
+
+    public function test_mudanca_de_plano_recusada_nao_altera_nada(): void
+    {
+        $this->actingAs($this->owner)->post($this->url('/app/assinatura/plano'), ['plan' => 'cidade', 'packs' => 1])->assertNotFound(); // ainda no teste
+
+        $this->payCity();
+        $this->subscription()->update(['status' => 'past_due']);
+        $this->post($this->url('/app/assinatura/plano'), ['plan' => 'cidade', 'packs' => 1])->assertSessionHasErrors('billing');
+        $this->subscription()->update(['status' => 'active']);
+        $this->app->instance(BillingGateway::class, new class($this->stripe->subscriptions) extends FakeBillingGateway
+        {
+            public function __construct(public array $subscriptions) {}
+
+            public function updateItems(string $id, array $items): array
+            {
+                throw new \App\Platform\Billing\BillingFailed('cartão recusado');
+            }
+        });
+        $this->post($this->url('/app/assinatura/plano'), ['plan' => 'cidade', 'packs' => 1])->assertSessionHasErrors('billing');
+        $this->assertSame(0, $this->subscription()->product_packs);
+
+        $manager = User::factory()->create();
+        Membership::create(['organization_id' => $this->store->organization_id, 'user_id' => $manager->id, 'role' => 'manager']);
+        $this->actingAs($manager)->post($this->url('/app/assinatura/plano'), ['plan' => 'cidade', 'packs' => 1])->assertForbidden();
     }
 
     public function test_loja_nova_comeca_em_teste_gratis_de_14_dias(): void

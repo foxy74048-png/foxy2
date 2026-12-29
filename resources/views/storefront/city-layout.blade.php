@@ -101,7 +101,7 @@
 <footer>
     <div class="wrap">
         Cada loja vende, recebe e entrega por conta própria. O pagamento vai direto para a loja.
-        <div style="margin-top:6px;"><a href="{{ route('commerce.city.index') }}">Outras cidades</a> · <a href="{{ route('commerce.city.how') }}">Como funciona</a> · <a href="{{ route('commerce.city.merchants') }}">Tenho uma loja</a> · <a href="{{ route('commerce.city.courier.create') }}">Faço entregas e fretes</a> · Feito com Foxy Commerce</div>
+        <div style="margin-top:6px;"><a href="{{ route('commerce.city.index') }}">Outras cidades</a> · <a href="{{ route('commerce.city.how') }}">Como funciona</a> · <a href="{{ route('commerce.city.privacy') }}">Privacidade</a> · <a href="{{ route('commerce.city.merchants') }}">Tenho uma loja</a> · <a href="{{ route('commerce.city.courier.create') }}">Faço entregas e fretes</a> · Feito com Foxy Commerce</div>
     </div>
 </footer>
 </body>

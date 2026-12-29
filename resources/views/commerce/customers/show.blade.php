@@ -52,6 +52,9 @@
     </div>
     @endif
 
+    @if ($customer->erased_at)
+        <div class="card" style="margin-top:16px;">Os dados desta pessoa foram apagados a pedido dela em {{ $customer->erased_at->format('d/m/Y') }}. As vendas ficaram, sem identificar quem comprou.</div>
+    @else
     <form class="card form-grid" method="POST" action="{{ route('commerce.customers.update', $customer) }}" style="margin-top:16px;">
         @csrf
         <div style="grid-column: 1 / -1;"><h3 style="margin:0;">Dados</h3></div>
@@ -64,4 +67,20 @@
         <div style="grid-column: 1 / -1;"><label for="notes">Observações</label><textarea id="notes" name="notes" rows="2" maxlength="2000">{{ old('notes', $customer->notes) }}</textarea></div>
         <div><button type="submit">Salvar cliente</button></div>
     </form>
+
+    @if (\App\Commerce\Access::allows($currentMembership, 'commerce.orders.cancel'))
+        <form class="card stack" method="POST" action="{{ route('commerce.customers.erase', $customer) }}" style="margin-top:16px;" onsubmit="return confirm('Apagar os dados desta pessoa? Não dá para desfazer.');">
+            @csrf
+            <h3 style="margin:0;">A pessoa pediu para apagar os dados (LGPD)</h3>
+            <p style="margin:0;">Apaga nome, telefone, e-mail, CPF, endereços, observações e mensagens. As vendas continuam nos relatórios, sem identificar a pessoa. Nota fiscal já emitida não muda, porque a lei manda guardar.</p>
+            @if ($same->isNotEmpty())<p style="margin:0;">Outros cadastros com o mesmo telefone ou e-mail, para apagar também: @foreach ($same as $s)<a href="{{ route('commerce.customers.show', $s) }}">{{ $s->name }} ({{ $s->created_at->format('d/m/Y') }})</a>{{ $loop->last ? '.' : ', ' }}@endforeach</p>@endif
+            @if ($pending)
+                <p style="margin:0;"><span class="badge">Ainda não dá</span> {{ $pending }}</p>
+            @else
+                <label style="display:flex;gap:8px;align-items:flex-start;"><input type="checkbox" name="confirm" value="1" required style="width:auto;margin-top:4px;"> Confirmo que a pessoa pediu e que isso não tem volta.</label>
+                <div><button type="submit" class="secondary">Apagar os dados</button></div>
+            @endif
+        </form>
+    @endif
+    @endif
 </x-core::layout>

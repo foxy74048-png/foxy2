@@ -28,7 +28,7 @@
         @else
             <label style="display:flex;gap:8px;align-items:flex-start;"><input type="checkbox" name="terms" value="1" required style="width:auto;margin-top:5px;" @checked(old('terms'))> Declaro que tenho a habilitação, os documentos do veículo e os registros que a lei pede para o meu tipo de serviço, e aceito que as lojas aprovadas da cidade vejam meu nome e WhatsApp para me chamar.</label>
         @endif
-        <p class="muted" style="margin:0;">Usamos os dados só para conferir o cadastro e mostrar seu contato. Você pode mudar ou apagar quando quiser. As entregas são combinadas e pagas direto entre você e quem chama; a Foxy não contrata nem define preço, horário ou rota.</p>
+        <p class="muted" style="margin:0;">Usamos os dados só para conferir o cadastro e mostrar seu contato. Você pode mudar ou apagar quando quiser. As entregas são combinadas e pagas direto entre você e quem chama; a Foxy não contrata nem define preço, horário ou rota. <a href="{{ route('commerce.city.privacy') }}" target="_blank">Privacidade</a>.</p>
         <div><button class="btn" type="submit">{{ $courier->exists ? 'Salvar' : 'Enviar cadastro' }}</button></div>
     </form>
     @if ($deleteUrl)

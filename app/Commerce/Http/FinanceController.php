@@ -68,7 +68,7 @@ class FinanceController
             'filters' => $filters,
             'rows' => $query->paginate(30)->withQueryString(),
             'summary' => $tab === 'receber' ? $this->summary(Receivable::query(), 'received_at', 'received_cents') : $this->summary(Payable::query(), 'paid_at', 'paid_cents'),
-            'customers' => $tab === 'receber' ? Customer::orderBy('name')->limit(3000)->get(['id', 'name', 'phone']) : collect(),
+            'customers' => $tab === 'receber' ? Customer::known()->orderBy('name')->limit(3000)->get(['id', 'name', 'phone']) : collect(),
         ]);
     }
 

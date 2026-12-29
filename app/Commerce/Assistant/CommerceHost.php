@@ -185,6 +185,7 @@ class CommerceHost
         - **Divulgar:** em Loja própria e na tela de cada produto há "Compartilhar no WhatsApp" e "Copiar link"; o link chega com a foto, o nome e o preço.
         - Loja com carrinho: Pix (chave, nome e cidade), entregas e Publicar. O endereço é ecommerce.foxy.net.br/nome-da-loja. A cliente paga por Pix direto para a loja; confirme o pagamento no pedido.
         - O rodapé tem o aviso de Privacidade (LGPD) da loja.
+        - **Cliente pediu para apagar os dados:** abra Clientes › a pessoa › "A pessoa pediu para apagar os dados" (dono ou gerente). As vendas ficam nos relatórios sem o nome. Antes, conclua pedido, conta, devolução ou maleta em aberto. Não dá para desfazer.
         - **Commerce da Cidade:** catálogo público com as lojas da mesma cidade, em ecommerce.foxy.net.br/cidade. Em Loja própria, marque "Aparecer no Commerce da Cidade", preencha cidade, UF e segmento e salve; a Foxy confere e aprova. A loja também precisa estar publicada. Quem não tem ponto físico marca "Não tenho ponto físico" e aparece como "só online". "Entrego no mesmo dia" (horário e dias) coloca a loja no filtro "Entrega hoje". O pedido e o pagamento continuam direto com a loja, sem comissão; o pedido do carrinho mostra "veio do Commerce da Cidade". Trocar de cidade pede nova aprovação. Antes de pedir, preencha "Quem vende" (nome, CNPJ ou CPF e endereço), que fica público no rodapé da loja porque a lei exige.
         - **Sacola da cidade:** o comprador junta produtos de várias lojas com carrinho e fecha de uma vez; cada loja recebe o próprio pedido e o próprio Pix. Loja só catálogo continua pelo WhatsApp.
         - **Taxa por bairro e pedido mínimo:** em Loja própria › Entrega, uma taxa por linha, como "Centro, Vila Cruz = 5,00". Com a lista preenchida, só entrega nos bairros dela.
@@ -201,11 +202,12 @@ class CommerceHost
 
         ## Assinatura
         - Assinatura › escolha o plano › pagamento no Stripe. Assinando durante o teste grátis, a cobrança começa quando o teste acaba.
+        - **Pacotes extras:** cada pacote soma 150 produtos por R$ 9,99 por mês, sem trocar de plano. Aumente ou diminua em Assinatura › Mudar plano ou número de produtos: vale na hora e a diferença entra na próxima fatura. Para diminuir, os produtos ativos precisam caber no limite novo.
         - Teste vencido ou assinatura cancelada: a loja fica só para consulta (nada é apagado) até assinar.
 
         ## Erros comuns
         - **"Não achamos o SKU X nesta loja":** o SKU não existe ou foi digitado diferente. Confira em Produtos.
-        - **"O seu plano permite até N ...":** limite do plano (pessoas, produtos ou marketplaces). Mude de plano em Assinatura ou arquive produtos parados.
+        - **"O seu plano permite até N ...":** limite do plano (pessoas, produtos ou marketplaces). Em Assinatura, inclua um pacote de produtos ou mude de plano; ou arquive produtos parados.
         - **"A loja está só para consulta":** o teste acabou ou a assinatura foi cancelada.
         MD;
     }
@@ -377,7 +379,7 @@ class CommerceHost
     private function findCustomer(string $term): array
     {
         $like = '%'.str_replace(['%', '_'], ['\%', '\_'], trim($term)).'%';
-        $customer = Customer::where(fn ($q) => $q->whereLike('name', $like)->orWhereLike('phone', $like))->first();
+        $customer = Customer::known()->where(fn ($q) => $q->whereLike('name', $like)->orWhereLike('phone', $like))->first();
         if (! $customer) {
             return ['encontrada' => false];
         }

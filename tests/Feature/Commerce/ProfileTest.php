@@ -77,6 +77,7 @@ class ProfileTest extends TestCase
 
         $attendant = User::factory()->create(['name' => 'Ajudante']);
         Membership::create(['organization_id' => $this->store->organization_id, 'user_id' => $attendant->id, 'role' => 'attendant']);
+        $this->flushSession(); // outra pessoa, outra sessão
         $this->actingAs($attendant)->get($this->url('/app/perfil'))->assertOk()->assertSee('Atendente')->assertSee('Fran Lingerie');
         $this->post($this->url('/app/perfil'), ['name' => 'Ajudante da Fran', 'email' => $attendant->email])->assertSessionHasNoErrors();
         $this->assertSame('Ajudante da Fran', $attendant->fresh()->name);
