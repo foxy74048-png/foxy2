@@ -24,6 +24,12 @@ return [
     'limits' => [],
 
     /*
+    | Código do aplicativo obrigatório para a equipe Foxy (console e Foxy Admin). false só em emergência;
+    | quem já ligou continua usando o código.
+    */
+    'staff_two_factor' => (bool) env('FOXY_STAFF_2FA_REQUIRED', true),
+
+    /*
     | Endereços (docs/08): "/" mostra a vitrine da marca em foxy.net.br e leva ao Foxy Admin em admin.foxy.net.br.
     */
     'hosts' => [

@@ -32,7 +32,10 @@
 
 ## 3. Foxy Admin (admin.foxy.net.br)
 
-Mesmo login da equipe Foxy do console (`/console/login`). Telas:
+Mesmo login da equipe Foxy do console (`/console/login`), mais o **código do aplicativo** uma vez por sessão
+(`/console/verificacao`, `RequireStaff` + `Platform/Identity/TwoFactor`): cada código vale uma vez, há 8 códigos de
+recuperação e 5 erros travam por 5 min. Sem celular e sem códigos: `php artisan foxy:staff-2fa-off EMAIL` no servidor.
+O segredo usa a `APP_KEY` (trocar a chave exige desligar e ligar de novo). Telas:
 
 | Tela | O que mostra / faz |
 |---|---|

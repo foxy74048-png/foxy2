@@ -8,6 +8,7 @@ use App\Admin\Http\SupportAdminController;
 use App\Demo\Http\ConsoleController;
 use App\Demo\Http\LoginController;
 use App\Platform\Http\AnnouncementUnsubscribeController;
+use App\Platform\Http\StaffTwoFactorController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -36,6 +37,9 @@ Route::get('/', function (Request $request) {
 Route::get('/console/login', [LoginController::class, 'show'])->name('login');
 Route::post('/console/login', [LoginController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/console/logout', [LoginController::class, 'logout'])->name('logout');
+// Segundo fator da equipe Foxy: fora do grupo "staff", porque é o que libera o grupo.
+Route::get('/console/verificacao', [StaffTwoFactorController::class, 'show'])->middleware('auth')->name('staff.two-factor');
+Route::post('/console/verificacao', [StaffTwoFactorController::class, 'submit'])->middleware(['auth', 'throttle:20,1']);
 
 Route::middleware(['auth', 'staff'])->prefix('console')->group(function () {
     Route::get('/', [ConsoleController::class, 'index'])->name('console');
