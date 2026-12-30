@@ -204,7 +204,9 @@ class FinanceAndWhatsAppTest extends TestCase
         $this->assertSame(['R$ 150,00', 'Ana Souza', 9], [$owing['total_vencido'], $owing['contas'][0]['cliente'], $owing['contas'][0]['dias_de_atraso']]);
         $this->assertSame('R$ 900,00', $this->inStore(fn () => $host->run('contas_a_pagar', [], $all))['total']);
         $this->assertSame('Miza nº 1945', $this->inStore(fn () => $host->run('remessas_em_aberto', [], $all))[0]['remessa']);
-        $this->assertSame('R$ 150,00', $this->inStore(fn () => $host->run('cliente_buscar', ['busca' => '8888'], $all))['deve_em_aberto']);
+        $found = $this->inStore(fn () => $host->run('cliente_buscar', ['busca' => '8888'], $all));
+        $this->assertSame('R$ 150,00', $found['deve_em_aberto']);
+        $this->assertStringNotContainsString('8888', json_encode([$owing, $found])); // o telefone não vai para o fornecedor da IA
 
         // Atendente: não recebe as consultas de dinheiro nem vê os avisos.
         $attendant = User::factory()->create();

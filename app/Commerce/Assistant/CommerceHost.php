@@ -234,7 +234,7 @@ class CommerceHost
                 'description' => 'Variantes com estoque negativo, zerado ou no mínimo.',
                 'input_schema' => ['type' => 'object', 'properties' => ['limite' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]]]],
             ['name' => 'contas_a_receber', 'risk' => 'read', 'permission' => 'commerce.finance.manage',
-                'description' => 'Quem está devendo: contas a receber em aberto (crediário/fiado e avulsas), vencidas primeiro, com cliente, telefone, valor, vencimento e dias de atraso; e o total vencido.',
+                'description' => 'Quem está devendo: contas a receber em aberto (crediário/fiado e avulsas), vencidas primeiro, com cliente, valor, vencimento e dias de atraso; e o total vencido.',
                 'input_schema' => ['type' => 'object', 'properties' => ['so_vencidas' => ['type' => 'boolean'], 'limite' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]]]],
             ['name' => 'contas_a_pagar', 'risk' => 'read', 'permission' => 'commerce.finance.manage',
                 'description' => 'Contas a pagar em aberto até uma data (padrão: 30 dias), vencidas primeiro, com fornecedor, categoria e valor.',
@@ -243,7 +243,7 @@ class CommerceHost
                 'description' => 'Remessas de fornecedor ainda não acertadas (consignação): fornecedora, fechamento, peças que vieram, quanto ainda há em estoque e a estimativa do valor do vendido a pagar no acerto.',
                 'input_schema' => ['type' => 'object', 'properties' => (object) []]],
             ['name' => 'cliente_buscar', 'risk' => 'read', 'permission' => 'commerce.orders.manage',
-                'description' => 'Ficha de uma cliente pelo nome ou telefone: contato, total comprado, últimos pedidos e o que deve em aberto.',
+                'description' => 'Ficha de uma cliente pelo nome ou telefone (o WhatsApp não vem: está em Clientes): cidade, total comprado, últimos pedidos e o que deve em aberto.',
                 'input_schema' => ['type' => 'object', 'properties' => ['busca' => ['type' => 'string', 'maxLength' => 80]], 'required' => ['busca']]],
             ['name' => 'anuncios_com_erro', 'risk' => 'read', 'permission' => 'commerce.channels.manage',
                 'description' => 'Anúncios que o marketplace recusou e contas de marketplace que precisam de atenção, com a mensagem do canal.',
@@ -344,7 +344,7 @@ class CommerceHost
         return [
             'total_vencido' => self::money((int) (clone $base)->where('due_date', '<', today()->toDateString())->sum('amount_cents')),
             'total_em_aberto' => self::money((int) (clone $base)->sum('amount_cents')),
-            'contas' => $rows->map(fn ($r) => ['cliente' => $r->customer?->name, 'telefone' => $r->customer?->phone, 'descricao' => trim($r->description.' '.$r->installmentLabel()),
+            'contas' => $rows->map(fn ($r) => ['cliente' => $r->customer?->name, 'descricao' => trim($r->description.' '.$r->installmentLabel()),
                 'valor' => self::money($r->amount_cents), 'vencimento' => $r->due_date->format('d/m/Y'), 'dias_de_atraso' => $r->daysLate(),
                 'lembretes_enviados' => count($r->reminders ?? [])])->all(),
         ];
@@ -387,7 +387,7 @@ class CommerceHost
         $open = Receivable::open()->where('customer_id', $customer->id)->orderBy('due_date')->get();
 
         return [
-            'nome' => $customer->name, 'whatsapp' => $customer->phone, 'cidade' => $customer->city,
+            'nome' => $customer->name, 'cidade' => $customer->city,
             'total_comprado' => self::money((int) $customer->orders()->whereIn('status', Order::SOLD)->sum(\Illuminate\Support\Facades\DB::raw('total_cents - returned_cents'))),
             'ultimos_pedidos' => $orders->map(fn ($o) => '#'.$o->number.' em '.$o->placed_at->format('d/m/Y').' — '.self::money($o->total_cents).' ('.$o->statusLabel().')')->all(),
             'deve_em_aberto' => self::money((int) $open->sum('amount_cents')),
