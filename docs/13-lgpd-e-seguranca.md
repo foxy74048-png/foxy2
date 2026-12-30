@@ -51,7 +51,8 @@ Escrito em 29/12/2026, na revisão feita antes de publicar o Commerce da Cidade.
 
 ## 6. O que ainda falta
 
-- [ ] Verificação em duas etapas para a equipe da Foxy e para donos de loja.
+- [x] Verificação em duas etapas para a equipe da Foxy (`docs/08`).
+- [ ] Verificação em duas etapas para donos de loja.
 - [ ] Reiniciar o servidor para valer a atualização do sistema (derruba o Studio por alguns minutos).
 - [ ] Testar a restauração de uma cópia de segurança e conferir por quantos dias o S3 guarda.
 - [ ] Trocar o Gmail pessoal por um e-mail do domínio para enviar mensagens.
