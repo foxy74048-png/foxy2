@@ -57,17 +57,17 @@ O agendamento depende do cron do Laravel no servidor: `* * * * * php /caminho/ar
 
 ## Produção
 
-`https://ai.foxy.net.br`, na mesma EC2 do sistema atual, mas com tudo próprio: pasta `/var/www/foxy2`, site nginx `foxy2`, pool PHP-FPM `foxy2`, banco PostgreSQL `foxy2` e agendador em `/etc/cron.d/foxy2` (fora do crontab do `www-data`, que o deploy do sistema atual reescreve).
+`https://ai.foxy.net.br`, na mesma EC2 do sistema atual, mas com tudo próprio: pasta `/var/www/foxy2`, site nginx `foxy2`, pool PHP-FPM `foxy2`, banco PostgreSQL `foxy2` e agendador em `/etc/cron.d/foxy2` (fora do crontab do `www-data`, que o deploy do sistema atual reescreve). Desde 30/12/2026 o PHP e o agendador rodam com o usuário próprio `foxy2` (o Studio fica com `www-data`): um não lê os segredos do outro. Voltar: `sudo bash /root/foxy2-antes/voltar.sh`.
 
 Deploy (feito pelo responsável):
 
 ```bash
 cd /var/www/foxy2 && git pull --ff-only                    # como ubuntu
 composer dump-autoload -o --no-dev                          # só se o composer.json mudou
-sudo -u www-data php artisan package:discover               # idem
-sudo -u www-data php artisan migrate --force
-sudo -u www-data php artisan config:cache && sudo -u www-data php artisan view:cache
+sudo -u foxy2 php artisan package:discover               # idem
+sudo -u foxy2 php artisan migrate --force
+sudo -u foxy2 php artisan config:cache && sudo -u foxy2 php artisan view:cache
 ```
 
-Nunca editar o `.env` do servidor com `sed -i` (perde a permissão de leitura do `www-data`). Depois de editar: `sudo chgrp www-data .env && chmod 640 .env` e `config:cache`.
+Nunca editar o `.env` do servidor com `sed -i` (perde a permissão de leitura do `foxy2`). Depois de editar: `sudo chgrp foxy2 .env && chmod 640 .env` e `config:cache`.
 Limites padrão de uso em `config/foxy.php` (cada organização pode ter os seus em `organizations.limits`).
